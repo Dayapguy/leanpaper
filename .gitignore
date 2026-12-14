@@ -1,0 +1,7 @@
+.lake/
+.cache/
+__pycache__/
+examples/leanpaper-nollm.html
+bench/goedel-v3-out/
+bench/putnam-out/
+examples/.leanaudit/
