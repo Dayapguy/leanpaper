@@ -1670,7 +1670,53 @@ def review_summary(sk: Skeleton, statement: str | None, review_cmd: str, refs: d
     return True
 
 
+READ_RULES = """You read the proof sketch of a theorem the way a mathematician reads it: only the theorem and the sketch, without the full proof (which is printed below the sketch, so missing detail is fine).
+
+Report a problem when a part of the sketch is:
+- garbled: a formula that is malformed or does not parse as mathematics, a broken, truncated or repeated sentence, or words that stand in for content without saying anything;
+- undefined: it uses a symbol, name or object that neither the theorem nor an earlier part of the sketch introduces and whose meaning a reader cannot guess (an internal name such as h₁ or this);
+- unclear: a reader cannot make out what the step claims, or about what.
+
+These are not problems: missing justification or detail, terse style, standard notation, a lemma cited by its label, a claim you think is false (another check compares the sketch with the proof).
+
+Answer with one JSON object and nothing else:
+{"idea": [{"kind": "garbled|undefined|unclear", "problem": "..."}], "steps": [{"step": <number, from 1>, "kind": "garbled|undefined|unclear", "problem": "..."}]}
+Use empty lists when the sketch reads well."""
+
+READ_KINDS = ("garbled", "undefined", "unclear")
+
+
+def read_summary(sk: Skeleton, statement: str | None, review_cmd: str, refs: dict | None = None,
+                 timeout: int = 600) -> bool:
+    """A reader who sees only the theorem and the sketch reports what does not read."""
+    if not sk.summary:
+        return False
+    refs = refs or {}
+    summ = {"idea": sk.summary["idea"],
+            "steps": [{"step": i + 1, "text": s["text"]} for i, s in enumerate(sk.summary["steps"])]}
+    prompt = (READ_RULES + "\n\nTHEOREM:\n" + json.dumps(summary_head(sk, statement, refs), ensure_ascii=False)
+              + "\n\nSKETCH:\n" + json.dumps(summ, ensure_ascii=False, indent=1))
+    obj = ask_llm(prompt, review_cmd, "read the sketch", timeout, keys=("idea", "steps"))
+    if obj is None:
+        return False
+
+    def note(p):
+        kind = p.get("kind") if p.get("kind") in READ_KINDS else "unclear"
+        return f"{kind}: {p['problem']}"
+    sk.summary.setdefault("idea_review", [])
+    sk.summary["idea_review"] += [note(p) for p in obj.get("idea", []) or [] if isinstance(p, dict) and p.get("problem")]
+    for p in obj.get("steps", []) or []:
+        if isinstance(p, dict) and p.get("problem") and isinstance(p.get("step"), int) \
+                and 1 <= p["step"] <= len(sk.summary["steps"]):
+            sk.summary["steps"][p["step"] - 1].setdefault("review", []).append(note(p))
+    sk.summary["read"] = True
+    return True
+
+
 SUMMARY_FIX_HEAD = """You wrote the summary of a proof below. A referee who compared it with the full proof objected to parts of it. Write the summary again: fix what each objection points to (if a claim cannot be stated exactly from the sentences it covers, state less), and keep the rest. The rules of the original task still hold.
+
+"""
+READ_FIX_NOTE = """Some objections come from a reader who saw only the theorem and the summary (garbled, undefined, unclear): make those parts readable on their own, with well-formed formulas and every symbol introduced, without adding facts.
 
 """
 
@@ -1690,7 +1736,9 @@ def repair_summary(sk: Skeleton, statement: str | None, llm_cmd: str, review_cmd
     cur = {"idea": sm["idea"], "idea_objections": sm.get("idea_review", []),
            "steps": [{"step": i + 1, "text": s["text"], "covers": s["covers"], "objections": s.get("review", [])}
                      for i, s in enumerate(sm["steps"])]}
-    prompt = (SUMMARY_FIX_HEAD + rules + "\n\nTHEOREM:\n" + json.dumps(summary_head(sk, statement, refs), ensure_ascii=False)
+    readability = any(o.split(":")[0] in READ_KINDS for o in cur["idea_objections"] + [o for st in cur["steps"]
+                                                                                       for o in st["objections"]])
+    prompt = (SUMMARY_FIX_HEAD + (READ_FIX_NOTE if readability else "") + rules + "\n\nTHEOREM:\n" + json.dumps(summary_head(sk, statement, refs), ensure_ascii=False)
               + "\n\nFULL PROOF:\n" + json.dumps(lines, ensure_ascii=False, indent=0)
               + "\n\nYOUR SUMMARY, WITH THE OBJECTIONS:\n" + json.dumps(cur, ensure_ascii=False, indent=1))
     obj = ask_llm(prompt, llm_cmd, "rewrite the summary", timeout, keys=("idea", "steps"))
@@ -1701,8 +1749,25 @@ def repair_summary(sk: Skeleton, statement: str | None, llm_cmd: str, review_cmd
     sk.summary = {"idea": obj["idea"].strip(), "fixed_from": objections, "before_fix": cur,
                   "steps": [{"text": s["text"].strip(), "covers": [c for c in s.get("covers", []) if c in ids]}
                             for s in obj.get("steps", []) or [] if isinstance(s, dict) and isinstance(s.get("text"), str)]}
-    review_summary(sk, statement, review_cmd, refs)
+    if review_summary(sk, statement, review_cmd, refs) and sm.get("read"):
+        read_summary(sk, statement, review_cmd, refs)
     return True
+
+
+def word_theorem(sk: Skeleton, refs: dict, llm_cmd: str = DEFAULT_LLM, review_cmd: str = DEFAULT_REVIEW_LLM,
+                 check: bool = True, fix: bool = True, sketch: bool = True) -> str | None:
+    """The whole LLM pipeline for one theorem; returns the worded statement."""
+    stmt = polish(sk, llm_cmd, refs=refs)
+    if stmt is None:
+        return stmt
+    if check and review(sk, stmt, review_cmd, refs) and fix \
+            and (sk.stmt_review or any(y.review for y in sk.all_items + sk.all_sections)):
+        stmt = repair(sk, stmt, llm_cmd, review_cmd, refs)
+    if sketch and summarize(sk, stmt, llm_cmd, refs) and check and review_summary(sk, stmt, review_cmd, refs):
+        read_summary(sk, stmt, review_cmd, refs)
+        if fix:
+            repair_summary(sk, stmt, llm_cmd, review_cmd, refs)
+    return stmt
 
 
 def word_count(t: str) -> int:
@@ -1851,16 +1916,20 @@ def render_theorem(sk: Skeleton, statement: str | None, idx: int, steps_js: dict
         sm = sk.summary
         unchecked = "" if sm.get("reviewed") else ' <span class="badge b-check" title="The idea was not checked.">unchecked</span>'
         why = " / ".join(sm.get("idea_review", []))
-        rb = (f'<span class="badge b-review" title="{html.escape("A second LLM, comparing the idea with the proof, objects: " + why)}">'
+        rb = (f'<span class="badge b-review" title="{html.escape("A second LLM, checking the idea against the proof and for readability, objects: " + why)}">'
               f'review</span>') if why else ""
-        proof = (f'<div class="summary"><p class="proofhead"><em>Idea.</em>{unchecked} {html.escape(sm["idea"])}{rb}</p></div>'
+        fixed = (f'<p class="fixednote">This paragraph was rewritten after a second LLM objected: '
+                 f'{html.escape(" / ".join(sm["fixed_from"]))}{"" if why else " It accepts the new one."}</p>'
+                 if sm.get("fixed_from") else "")
+        proof = (f'<div class="summary"><p class="proofhead"><em>Idea.</em>{unchecked} {html.escape(sm["idea"])}{rb}</p>'
+                 f'{fixed}</div>'
                  f'<p class="proofhead"><em>Proof.</em></p>{proof}')
     elif sk.summary:
         sm = sk.summary
 
         def rbadge(objs):
             if objs:
-                why = "A second LLM, comparing the summary with the full proof, objects: " + " / ".join(objs)
+                why = "A second LLM, checking the summary against the full proof and for readability, objects: " + " / ".join(objs)
                 return f'<span class="badge b-review" title="{html.escape(why)}">review</span>'
             return ""
         steps = "".join(f'<li class="sk" data-cover="{" ".join(f"{tid}-{c}" for c in s["covers"])}">'
@@ -1869,7 +1938,7 @@ def render_theorem(sk: Skeleton, statement: str | None, idx: int, steps_js: dict
         unchecked = "" if sm.get("reviewed") else ' <span class="badge b-check" title="The summary was not checked.">unchecked</span>'
         proof = (f'<div class="summary"><p class="proofhead"><em>Proof sketch.</em>{unchecked} {html.escape(sm["idea"])}'
                  f'{rbadge(sm.get("idea_review"))}</p><ol class="sketch">{steps}</ol>'
-                 + (f'<p class="fixednote">This sketch was rewritten after a second LLM, comparing it with the full proof, '
+                 + (f'<p class="fixednote">This sketch was rewritten after a second LLM, checking it against the full proof and for readability, '
                     f'objected: {html.escape(" / ".join(sm["fixed_from"]))}'
                     + (" It accepts the new sketch." if not (sm.get("idea_review") or any(s.get("review") for s in sm["steps"]))
                        else "") + '</p>' if sm.get("fixed_from") else "")
@@ -2176,19 +2245,8 @@ def main(argv=None) -> int:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max(1, a.llm_jobs)) as ex:
             refs = page_labels([sk.data["decl"] for _, sk in sks])
-            def word(x):
-                sk = x[1]
-                stmt = polish(sk, a.llm_cmd, refs=refs)
-                if stmt is None:
-                    return stmt
-                if not a.no_review and review(sk, stmt, a.review_cmd, refs) and not a.no_repair \
-                        and (sk.stmt_review or any(y.review for y in sk.all_items + sk.all_sections)):
-                    stmt = repair(sk, stmt, a.llm_cmd, a.review_cmd, refs)
-                if not a.no_summary and summarize(sk, stmt, a.llm_cmd, refs) and not a.no_review \
-                        and review_summary(sk, stmt, a.review_cmd, refs) and not a.no_repair:
-                    repair_summary(sk, stmt, a.llm_cmd, a.review_cmd, refs)
-                return stmt
-            stmts = list(ex.map(word, sks))
+            stmts = list(ex.map(lambda x: word_theorem(x[1], refs, a.llm_cmd, a.review_cmd, not a.no_review,
+                                                       not a.no_repair, not a.no_summary), sks))
     for (d, sk), stmt in zip(sks, stmts):
         if a.skeleton:
             print(f"== {d}\n{skeleton_text(sk)}\n")

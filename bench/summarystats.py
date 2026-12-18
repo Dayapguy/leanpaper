@@ -3,7 +3,7 @@
     python bench/summarystats.py proofs.json[:leanaudit.json] [more ...] [--show]
 
 Per theorem: sentences and words of the full proof, words of the proof sketch,
-objections of the summary check, and what the fix loop did.
+objections of the summary check and of the reader check, and what the fix loop did.
 """
 import json
 import subprocess
@@ -50,6 +50,14 @@ def main(args):
                     first = len(sk.summary.get("idea_review", [])) + sum(len(s.get("review", []))
                                                                          for s in sk.summary["steps"])
                     tot["obj0"] = tot.get("obj0", 0) + first
+                    lp.read_summary(sk, stmt, lp.DEFAULT_REVIEW_LLM, refs)
+                    reads = [o for o in sk.summary.get("idea_review", []) + [o for s in sk.summary["steps"]
+                                                                            for o in s.get("review", [])]
+                             if o.split(":")[0] in lp.READ_KINDS]
+                    tot["read0"] = tot.get("read0", 0) + len(reads)
+                    if show:
+                        for o in reads:
+                            print("  READER:", o)
                     if lp.repair_summary(sk, stmt, lp.DEFAULT_LLM, lp.DEFAULT_REVIEW_LLM, refs) and show:
                         print("  SUMMARY FIXED; objections were:", sk.summary["fixed_from"])
             except RuntimeError:
@@ -76,7 +84,8 @@ def main(args):
                     print(f"  {i}. {s['text']}  covers={len(s['covers'])} {s.get('review', '')}")
     print(f"\n{tot['thm']} theorems; {tot['summ']} get a sketch. Their sketches total {tot['sk']} words "
           f"(full proofs of all theorems: {tot['full']}). The summary check objects {tot.get('obj0', 0)} times "
-          f"in {tot['steps']} idea paragraphs and steps; after the fix loop {tot['obj']} objections remain.")
+          f"in {tot['steps']} idea paragraphs and steps, the reader check {tot.get('read0', 0)} times; "
+          f"after the fix loop {tot['obj']} objections remain.")
     print(f"Fix loop: {tot['flag']} objections to the wording; after one rewording the review accepts "
           f"{tot['fixed']} sentences, {tot['left']} objections remain.")
 

@@ -90,8 +90,10 @@ redistributed: rebuild them with `bench/setup.sh` and `bench/runall.sh`.
    names the sentences of the full proof it condenses; clicking it opens the full proof and
    highlights them. A proof of 8 to 13 sentences gets only the idea paragraph. The full proof is
    folded below the sketch, and inside it the proof of each claim is folded behind "▸ proof".
-   A second LLM call checks the sketch against the sentences it condenses (`review` badges);
-   if it objects, the sketch is rewritten once and checked again.
+   A second LLM call checks the sketch against the sentences it condenses, and a third reads
+   only the theorem and the sketch, as a reader would, and objects to garbled text, undefined
+   symbols and unclear steps (`review` badges). If either objects, the sketch is rewritten once
+   and checked again.
 
 Badges: `unused` (a claim no later step uses), `check` (the wording may leave out a detail),
 `review` (the reviewing LLM objects to the sentence), `fixed` (reworded after such an objection),
@@ -230,12 +232,61 @@ trigger `lean-leftover`.
 
 Cost: about 157 Sonnet calls; an Azure D4s_v3 VM for about 50 minutes (deleted).
 
+### Fifth round (2026-12-18): a reader check, and the sketches against human solutions
+
+**Reader check.** The sketch check compares a sketch with the full proof, so it passed the
+garbled A4 step. A new call reads only the theorem and the sketch and objects to a garbled part
+(malformed formula, broken or repeated sentence, words that say nothing), an undefined symbol, or
+a step whose claim cannot be made out; missing detail is not an objection. Its objections go
+through the same fix loop.
+
+- Planted (`bench/readcheck.py`): one step corrupted in each of 15 sketches (a formula cut in
+  half; a sentence that stops and starts over; a Lean hypothesis name given as a reason). Caught
+  15/15, with 4 objections elsewhere in those sketches. The plants are crude.
+- On the 45 real sketches: 14 objections in 7 sketches. It catches the A4 step. (The first
+  version of the rules gave "precisely" as an example of an empty word, which is the word in that
+  step; the rules were made general and it still catches it.) The others: symbols never defined
+  (pos, neg and zer; $S$; $d_1,d_2,d_3$; posCount), a "values $1,0,0$-type (Kronecker)" phrase,
+  and a step that only says "nonlinear arithmetic with suitable squares and products" (Lean's
+  `nlinarith` in words). I read all 14: all fair, some minor. The 7 sketches were rewritten; the
+  reader accepts 6 and objects once to the rewritten A3 sketch ($M$ used for a matrix without
+  saying so), shown as a badge.
+
+**Against human solutions** (`bench/solutioncheck.py`). Reference: John Scholes's worked
+solutions to the nine Putnam problems (Kalva archive; not redistributed here). A judge LLM lists
+the reference's key ideas and says where the page conveys each one, rates 1–5 how well a reader
+of the statements, sketches and short proofs sees why the result holds, and lists errors.
+Control: each page judged against another problem's solution.
+
+| | in a sketch | another route | only in the full proof | absent | explains (1–5) | errors |
+|---|---|---|---|---|---|---|
+| each page, its own problem | 16 | 11 | 0 | 4 | mean 4.1 (2,3,4,4,4,5,5,5,5) | 0 |
+| control: another problem | 0 | 0 | 0 | 31 | mean 1.0 | 9, each "proves another problem" |
+
+No key idea was found only in the folded full proof: when the page uses an idea, its sketch
+shows it. The low scores come from the Lean proofs, not the sketches:
+
+- B1 (2/5): the Lean proof cites Mathlib's addition formula for descending Pochhammer
+  polynomials, which is the statement itself. The page cannot show why it holds because the
+  proof does not; 2 of the 4 "absent" ideas are inside that lemma.
+- B3 (3/5): the formalization adds a hypothesis (the point is interior, or the set is closed) and
+  leaves out the problem's second question (the counterexample; the 3rd "absent"). The sketch's
+  central step "$cv\in S$" is asserted without a reason. The 4th "absent" (A3, the case $k>1$) is
+  not needed on the page's route.
+- Also noted: proofs under 8 sentences are shown in full and read like Lean traces (A5, Lemma 1);
+  the A4 idea says "integrating" where the proof uses the mean value inequality.
+
+Cost: about 96 Sonnet calls (51 reader checks and 12 rewrite-and-check calls while regenerating
+the pages, 15 planted, 18 judge and control).
+
 ## Status and next steps
 
-- **Readability is not measured by a reader yet.** The numbers above are lengths. Whether the
-  sketches let a mathematician understand the proof, and whether the folded full proof is still
-  usable, needs a human rating.
-- The sketch check tests faithfulness, not readability (the garbled step above passed).
+- **Readability is not rated by a person yet.** The reader check and the comparison with human
+  solutions are LLM judgments on 45 sketches and 9 problems; the reader check is tested only on
+  crude plants.
+- When a cited library lemma does the whole proof (Putnam B1), the page should say so instead of
+  sketching the bookkeeping around it.
+- Proofs under 8 sentences are shown in full without a sketch and read like Lean traces.
 - The review is an LLM: it misses some errors and varies between runs. Asking twice and
   keeping the union, or asking only about sentences in doubt, would trade cost for recall.
 - Planted errors are crude (one at a time, some easy: "since $x$ is prime"). Errors an LLM
