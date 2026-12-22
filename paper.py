@@ -119,6 +119,9 @@ REVISE_HEAD = r"""You wrote the paper below. Referees, or the LaTeX compiler, ob
 
 """
 
+EXTERNAL = """RESULTS FROM OTHER LEAN LIBRARIES. The development uses these; they are proved there (or defined, if marked def), and their proofs are not shown. The paper must be honest about them. Cite a well-known theorem by its usual name. State any other one precisely, as a numbered lemma, and prove it if there is a short proof you are sure of; otherwise say in the text that it is quoted without proof. In the MAP such a lemma gets the library declaration. Technical ones need no mention.
+"""
+
 PREAMBLE = r"""\documentclass[11pt]{article}
 \usepackage[margin=1.2in]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -198,6 +201,10 @@ def source_text(sks: list, about: str | None) -> str:
     files = {sk.data.get("_source") or sk.src.decode("utf-8"): sk.data.get("file") for sk in reversed(sks)}
     for src in dict.fromkeys(sk.data.get("_source") or sk.src.decode("utf-8") for sk in sks):
         out += [f"LEAN SOURCE ({files[src]}):" if len(files) > 1 else "LEAN SOURCE:", src, ""]
+    ext = agentfile.external(sks[-1].data)
+    if ext:
+        out += [EXTERNAL] + [f"{'/-- ' + x['doc'].strip() + ' -/' + chr(10) if x['doc'] else ''}{x['kind']} {x['statement']}"
+                             f"   [module {x['module']}]\n" for x in ext]
     size, left = sum(map(len, out)), 0
     if size > SOURCE_CAP:
         sys.exit(f"paper: {size} characters of Lean source are too many for one paper; name fewer declarations")
@@ -259,7 +266,10 @@ def body_problems(d: dict) -> list:
 
 
 def tt(names: list) -> str:
-    return ", ".join("\\texttt{" + tex_escape(printable(n)) + "}" for n in names)
+    def one(n):
+        t = tex_escape(printable(n))   # long names may break after a dot or an underscore
+        return t if len(n) < 25 else t.replace(".", ".\\allowbreak ").replace("\\_", "\\_\\allowbreak ")
+    return ", ".join("\\texttt{" + one(n) + "}" for n in names)
 
 
 def trust_text(sks: list) -> tuple:
@@ -308,6 +318,9 @@ def assemble(d: dict, sks: list, left: int | None) -> str:
     table = ("\n\\medskip\\noindent The numbered results correspond to the following parts of the formal proof.\n"
              "\\begin{center}\\begin{tabular}{@{}lp{0.68\\textwidth}@{}}\\toprule\n" + "\n".join(rows)
              + "\n\\bottomrule\\end{tabular}\\end{center}\n") if len(rows) > 1 else ""
+    ext = [x["name"] for x in agentfile.external(sks[-1].data) if x["kind"] == "theorem"]
+    if ext:
+        status += f" It uses theorems from other Lean libraries besides Mathlib, which Lean checked as well: {tt(ext)}."
     return (PREAMBLE + f"\\begin{{document}}\n\\begin{{center}}{{\\LARGE {d['title']}\\par}}\\end{{center}}\n\\bigskip\n{warning}"
             f"\\begin{{abstract}}\n{d['abstract']}\n\\end{{abstract}}\n\n{d['body']}\n\n"
             "\\appendix\n\\section{Formal statement and how this paper was made}\n"
@@ -330,9 +343,19 @@ def definitions_text(sks: list, statement: str) -> str:
         m = DEFINITION.match(b)
         if m:
             blocks.append((m.group(1).split(".")[-1], b.strip()))
+    def word(name, text):
+        return re.search(rf"(?<![\w']){re.escape(name)}(?![\w'])", text)
+
+    def needed(b, seen, used):
+        if b[0]:
+            return word(b[0], seen)
+        tokens = re.findall(r'"([^"]+)"', b[1].split("=>")[0])
+        if tokens:   # a notation: its symbols occur
+            return all(t.strip() in seen for t in tokens)
+        return any(u[0] and word(u[0], b[1]) for u in used)   # an unnamed instance of something used
     used, seen = [], statement
     for _ in blocks:
-        new = [b for b in blocks if b not in used and (not b[0] or re.search(rf"(?<![\w']){re.escape(b[0])}(?![\w'])", seen))]
+        new = [b for b in blocks if b not in used and needed(b, seen, used)]
         if not new:
             break
         used += new
@@ -355,6 +378,7 @@ def signature_text(sks: list) -> str:
     if steps:
         code = sk.src[d["start"]:steps[0]["start"]].decode("utf-8", "replace")
     code = re.sub(r":=\s*(?:by\s*)?$", "", COMMENT.sub("", code).strip()).strip()
+    code = re.sub(r"^(?:set_option \S+ \S+ in\s+)+", "", code)
     return printable(definitions_text(sks, code) + code).replace("\\end{Verbatim}", "")
 
 # ----------------------------------------------------------------- LaTeX

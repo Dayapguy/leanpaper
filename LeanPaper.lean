@@ -255,14 +255,20 @@ def directUses (ci : ConstantInfo) : Array Name :=
 
 /-- What the proof of `declName` rests on, read off the checked environment and so independent
 of which declarations were asked for: all axioms (`sorryAx` if anything below it is unproved),
-and every declaration outside the standard libraries that it uses, directly or not. -/
+and every declaration outside the standard libraries that it uses, directly or not. The modules
+under the roots in `$LEANPAPER_EXTERNAL` are other packages: of those only what the project itself
+uses is listed, with its doc comment, and not what lies below it. -/
 def trustJson (declName : Name) : MetaM Json := do
   let env ← getEnv
   let axioms ← collectAxioms declName
+  let extRoots := (((← IO.getEnv "LEANPAPER_EXTERNAL").getD "").splitOn ",").map String.toName
   let modOf (n : Name) : Option Name := (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
   let isLocal (n : Name) : Bool := match modOf n with
     | some m => !libraryRoots.contains m.getRoot
     | none => true
+  let isExternal (n : Name) : Bool := match modOf n with
+    | some m => extRoots.contains m.getRoot
+    | none => false
   let mut seen : NameSet := NameSet.empty.insert declName
   let mut todo := #[declName]
   let mut out : Array Json := #[]
@@ -270,7 +276,8 @@ def trustJson (declName : Name) : MetaM Json := do
     let n := todo.back!
     todo := todo.pop
     let some ci := env.find? n | continue
-    let used := directUses ci
+    let external := isExternal n
+    let used := if external then #[] else directUses ci
     let mut uses : Array Name := #[]
     for u in used do
       if u != n && isLocal u && env.contains u && !uses.contains u then
@@ -283,10 +290,15 @@ def trustJson (declName : Name) : MetaM Json := do
       | .thmInfo _ => "theorem" | .axiomInfo _ => "axiom" | .defnInfo _ => "def" | .opaqueInfo _ => "opaque"
       | .inductInfo _ => "inductive" | .ctorInfo _ => "constructor" | .recInfo _ => "recursor" | .quotInfo _ => "quot"
     let sig ← if range.isSome then (try pure (toString (← PrettyPrinter.ppSignature n).fmt) catch _ => pure "") else pure ""
+    -- a gap inside another package shows only in the axioms
+    let below ← if external && axioms.contains ``sorryAx then collectAxioms n else pure #[]
+    let gap := used.contains ``sorryAx || below.contains ``sorryAx
+    let doc ← if external then findDocString? env n else pure none
+    let doc := doc.getD ""
     out := out.push <| Json.mkObj [("id", toString n), ("name", toString (privateToUserName n)), ("kind", kind),
       ("module", ((modOf n).map toString).getD ""), ("signature", sig),
       ("line", toJson (range.map (·.range.pos.line))), ("endLine", toJson (range.map (·.range.endPos.line))),
-      ("sorry", used.contains ``sorryAx), ("uses", toJson (uses.map toString))]
+      ("sorry", gap), ("external", external), ("doc", doc), ("uses", toJson (uses.map toString))]
   return Json.mkObj [("lean", Lean.versionString), ("axioms", toJson (axioms.map toString)), ("decls", Json.arr out)]
 
 /-- The JSON record for one declaration of the processed file. -/

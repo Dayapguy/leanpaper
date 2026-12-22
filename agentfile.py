@@ -30,7 +30,8 @@ HOW_TO_READ = (
     "`steps` are claims inside the proofs, with a `basis`: `lean` = Lean states and proves this claim at `lean_lines`; "
     "`writer` = the claim is the writer's own reasoning or computation, which Lean never saw in this form, so check it "
     "first; `cited` = a standard theorem used without proof. The script verified that `quote` occurs in the paper and "
-    "`lean_quote` in the source; a language model judged that they correspond. In `lean_declarations` the prefix `namespace` is left out of all names. To reuse the result, use "
+    "`lean_quote` in the source; a language model judged that they correspond. In `lean_declarations` the prefix `namespace` is left out of all names; "
+    "those marked `external` come from another package (see `trust.packages`), and what they use in turn is not listed. To reuse the result, use "
     "`main_theorem.lean_statement`, not the LaTeX.")
 
 LINK = r"""Below are a mathematics paper and the Lean 4 development it was written from. Lean has checked the development; nobody has checked the paper. Connect them, so that a reader can check one step without rereading everything.
@@ -81,7 +82,8 @@ def declarations(data: dict) -> list:
                 else:
                     todo.append(by[u])
         out.append({"name": d["name"], "kind": d["kind"], "module": d["module"] or None, "line": d["line"],
-                    "end_line": d["endLine"], "statement": d["signature"], "unproved": gap, "uses": sorted(uses)})
+                    "end_line": d["endLine"], "statement": d["signature"], "unproved": gap, "uses": sorted(uses),
+                    "external": d.get("external", False), "doc": d.get("doc", "")})
     return out
 
 
@@ -97,6 +99,11 @@ def trust(data: dict) -> dict:
               else "compiled" if compiled else "proved")
     return {"status": status, "axioms": t["axioms"], "extra_axioms": extra,
             "unproved": [d["name"] for d in declarations(data) if d["unproved"]], "lean_errors": data.get("errors") or []}
+
+
+def external(data: dict) -> list:
+    """What the project takes from packages other than the standard libraries."""
+    return [d for d in declarations(data) if d["external"]]
 
 # ------------------------------------------------------------------- the paper's results
 
@@ -206,7 +213,8 @@ def shorten(x: dict, space: str) -> dict:
         return re.sub(rf"(?<![\w.]){re.escape(space)}\.", "", s) if space else s
     y = {"name": cut(x["name"]), "kind": x["kind"], "module": x["module"], "lines": [x["line"], x["end_line"]],
          "statement": cut(squash(x["statement"])).removeprefix(cut(x["name"])).strip(), "uses": list(map(cut, x["uses"]))}
-    return {k: v for k, v in y.items() if v} | ({"unproved": True} if x["unproved"] else {})
+    return {k: v for k, v in y.items() if v} | (
+        {"unproved": True} if x["unproved"] else {}) | ({"external": True, "doc": x["doc"]} if x["external"] else {})
 
 
 def build(d: dict, sks: list, ask, cmd: str, referees: dict, tex: str = "",

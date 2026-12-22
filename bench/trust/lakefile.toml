@@ -3,3 +3,7 @@ defaultTargets = ["Lib"]
 
 [[lean_lib]]
 name = "Lib"
+
+[[require]]
+name = "other"
+path = "other"

@@ -36,4 +36,15 @@ for name, status, gaps, lemmas in (("Lib.viaModule", "proved", [], ["Lib.innerFi
     ok = (t["status"], t["unproved"], found) == (status, gaps, lemmas)
     bad += not ok
     print(f"{'ok ' if ok else 'BAD'} {name}: {t['status']}, unproved {t['unproved']}, lemmas found {found}")
+# through another package: what the project takes from it is named, what lies below is not
+g = proj / "Lib" / "ExtCases.lean"
+for name, status, gaps, lemmas, ext in (("Lib.viaPackage", "proved", [], ["Lib.ownExt"], ["Other.fine"]),
+                                        ("Lib.viaPackageGap", "incomplete", ["Other.gap"], [], ["Other.gap"])):
+    sks = paper.collect(proj, name, g)
+    t, found = agentfile.trust(sks[-1].data), [sk.data["decl"] for sk in sks[:-1]]
+    took = agentfile.external(sks[-1].data)
+    ok = ((t["status"], t["unproved"], found, [x["name"] for x in took]) == (status, gaps, lemmas, ext)
+          and all(x["doc"] for x in took) and ext[0] in paper.source_text(sks, None))
+    bad += not ok
+    print(f"{'ok ' if ok else 'BAD'} {name}: {t['status']}, unproved {t['unproved']}, from other packages {[x['name'] for x in took]}")
 sys.exit(bad > 0)

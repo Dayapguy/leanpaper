@@ -60,10 +60,10 @@ Lean 11. No mathematician has rated the papers yet.
 
 The appendix names the axioms the main theorem rests on, read off Lean's checked environment. If
 anything below it is unproved (`sorry`), in whichever file, or if it needs an axiom of its own, a
-warning opens the paper and names the culprit. `python bench/trustcheck.py` tries nine cases
+warning opens the paper and names the culprit. `python bench/trustcheck.py` tries nine cases in one file
 (a gap in a helper, two levels down, in a private lemma, in another file, in a definition, an extra
-axiom, `native_decide`, two sound proofs) and two across files of Lean's module system, which hides
-imported proofs: all eleven are reported correctly. The project must be built (`lake build`).
+axiom, `native_decide`, two sound proofs), two across files of Lean's module system, which hides
+imported proofs, and two that go through another package: all thirteen are reported correctly. The project must be built (`lake build`).
 There is no independent kernel replay; use leanaudit for that. Proofs saved by an older `--json` have no axiom record,
 and the paper then says so.
 
@@ -120,6 +120,19 @@ hashes), so it does the same job here with 40% less to read. The differences bet
 one or two answers, and three of the eight planted errors are near copies of others, so this is
 weak evidence. Each referee of `paper.py` caught 7 of the 8; both missed the same one, a
 normalizing constant inverted in the introduction.
+
+### A proof that builds on other libraries
+
+[kim-em/erdos-unit-distance](https://github.com/kim-em/erdos-unit-distance) (Apache-2.0, Lean 4.37):
+Alpöge's disproof of the uniform-constant form of Erdős's unit-distance conjecture, 103 lemmas in 9
+files, on top of Mathlib, TauCeti and PrimeNumberTheoremAnd. What a project takes from packages other
+than Mathlib (here 11 declarations) is listed with its statement for the writer, the referees, the
+appendix and the agent file; what lies below it is covered by the axioms only. Result (2026-12-22,
+[examples/unit-distance](examples/unit-distance/unitdistance.pdf)): 9 pages with 9 numbered results besides the main theorem. The referees found no error, and asked for two
+constants to match Lean's weaker ones. The library's class number bound, whose proof the writer could
+not see, got a short proof of its own from Minkowski's bound. Of 116 steps, 66 are stated in Lean, 41
+are the writer's and 9 cited. The AI that maintains this project checked every step by hand and found
+no error; no mathematician has read it, and the agent test was not run on it.
 
 ## How the step-by-step page works
 

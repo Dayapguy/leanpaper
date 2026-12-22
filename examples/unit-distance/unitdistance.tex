@@ -1,0 +1,350 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1.2in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{xcolor}
+\usepackage{fontspec}
+\setmonofont{DejaVuSansMono.ttf}[Scale=0.76]
+\usepackage{microtype,enumitem,booktabs,fvextra,newunicodechar}
+\newunicodechar{ℓ}{\ensuremath{\ell}}
+\newunicodechar{∣}{\ensuremath{\mid}}
+\newunicodechar{∤}{\ensuremath{\nmid}}
+\usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{claim}[theorem]{Claim}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\begin{document}
+\begin{center}{\LARGE Planar point sets with more than $n^{1+C/\log\log n}$ unit distances\par}\end{center}
+\bigskip
+\begin{abstract}
+We prove that for every constant $C>0$ there are arbitrarily large $n$ and sets of $n$ points in the plane that determine more than $n^{1+C/\log\log n}$ unit distances. This disproves the uniform-constant form of Erd\H{o}s's 1946 conjecture on unit distances. The points are obtained by projecting to one complex coordinate the elements of an ideal in a multiquadratic CM field $\mathbb{Q}(i,\sqrt{q_1},\dots,\sqrt{q_g})$ that lie in a polydisc. The unit distances come from a large set of elements $z$ of the ideal with a common value of $z\bar z$, which is found by applying the pigeonhole principle to ideal classes and to units modulo squares. The degree of the field is allowed to grow with $n$.
+\end{abstract}
+
+\section{Introduction}
+
+For a finite set $P\subset\mathbb{R}^2$ let $u(P)$ denote the number of unordered pairs of points of $P$ at Euclidean distance exactly $1$. Erd\H{o}s conjectured in 1946 that there is an absolute constant $C$ such that $u(P)\le n^{1+C/\log\log n}$ for all sets $P$ of $n$ points. This paper presents a disproof, due to L.~Alp\"oge (2026), of that statement.
+
+\begin{theorem}\label{thm:main}
+For every real $C>0$ and every natural number $N$ there exist an integer $n\ge N$ and a set $P\subset\mathbb{R}^2$ with $|P|=n$ such that
+\[
+u(P)>n^{1+C/\log\log n}.
+\]
+\end{theorem}
+
+The sets we construct always have $n>16$, so that $\log\log n>0$. The theorem says that no constant $C$ works for all large $n$. It does not give a power gain, that is, a bound of the form $u(P)\ge n^{1+\delta}$ with a fixed $\delta>0$.
+
+\medskip
+\noindent\textbf{Idea of the proof.}
+Let $K$ be a number field of degree $2d$ that is a totally imaginary quadratic extension of a totally real field, and let $\varphi_1,\dots,\varphi_d$ be its complex embeddings up to conjugation. Suppose that an ideal $\mathfrak b$ of the ring of integers contains a large finite set $Z$ of elements $z$ with the same value $z\bar z=\mu$. Then $|\varphi_k(z)|=\sqrt{\varphi_k(\mu)}$ for all $z\in Z$ and all $k$. Take all $x\in\mathfrak b$ with $|\varphi_k(x)|\le 2\sqrt{\varphi_k(\mu)}$ for every $k$, and map them to the plane by $x\mapsto\varphi_1(x)/\sqrt{\varphi_1(\mu)}$. Translation by an element of $Z$ moves each point by distance exactly $1$, and it keeps the smaller polydisc $|\varphi_k(x)|\le\sqrt{\varphi_k(\mu)}$ inside the larger one. Hence the image has $n$ points and at least about $64^{-d}|Z|\,n$ unit distances.
+
+To make $Z$ large we take $K=\mathbb{Q}(i,\sqrt{q_1},\dots,\sqrt{q_g})$, where the $q_j$ are the first primes congruent to $3$ modulo $4$, so that $d=2^g$. Let $m$ be the product of the first $t$ primes congruent to $1$ modulo $4$. Each of these primes has at least $d$ prime factors in $K$, and these come in complex conjugate pairs. This gives at least $2^{td/2}$ ideals $\mathfrak A$ with $\mathfrak A\bar{\mathfrak A}=(m)$. Passing from ideals to elements costs a factor $h_K$ for the ideal class and a factor $2^d$ for units modulo squares. Since $\log h_K=O(d\,g\log g)$, a choice of $t$ of order $g\log g$ makes $\log|Z|$ of order $td$. On the other hand $\log n=O(td\log t)$ and $\log\log n\ge g\log 2$, so that
+\[
+\frac{C\log n}{\log\log n}=O\Bigl(C\,td\,\frac{\log t}{g}\Bigr).
+\]
+This is smaller than any fixed multiple of $td$ once $g$ is large.
+
+\medskip
+\noindent\textbf{Organization and inputs.}
+Section~\ref{sec:field} studies the field $K$ and bounds its class number. Section~\ref{sec:fibre} constructs $\mathfrak b$ and $Z$. Section~\ref{sec:geometry} contains the geometric argument, and Section~\ref{sec:end} chooses the parameters. Besides standard facts about Dedekind domains and Galois extensions of number fields, we quote three theorems: the prime number theorem for arithmetic progressions modulo $4$, used only to bound the size of the $j$-th prime in a progression; Minkowski's bound on the norm of an integral ideal in a given class; and Dirichlet's unit theorem.
+
+\medskip
+\noindent\textbf{Notation.}
+Let $q_1<q_2<\cdots$ be the primes congruent to $3$ modulo $4$ and $p_1<p_2<\cdots$ the primes congruent to $1$ modulo $4$. Both sequences are infinite. For integers $g,t\ge1$ put
+\[
+d=2^g,\qquad K=K_g=\mathbb{Q}(i,\sqrt{q_1},\dots,\sqrt{q_g})\subset\mathbb{C},\qquad m_t=p_1p_2\cdots p_t .
+\]
+We write $\mathcal O_F$ for the ring of integers of a number field $F$, $d_F$ for its discriminant, $h_F$ for its class number, and $N(\mathfrak a)$ for the absolute norm of an ideal $\mathfrak a$. Logarithms are natural.
+
+\section{The multiquadratic field}\label{sec:field}
+
+We first record the growth of the two sequences of primes. The bound for the $q_j$ controls the discriminant of $K$, and the bound for the $p_j$ controls $m_t$.
+
+\begin{lemma}\label{lem:primes}
+There are constants $A,c_1\ge1$ such that for all $g,t\ge1$
+\[
+\sum_{j=1}^{g}\log q_j\le A\,g\log(g+2),\qquad \log m_t\le c_1\,t\log(t+2).
+\]
+\end{lemma}
+
+\begin{proof}
+Let $a$ be $1$ or $3$. The prime number theorem for arithmetic progressions gives
+\[
+\sum_{\substack{p\le x\\ p\equiv a\ (\mathrm{mod}\ 4)}}\log p\;\sim\;\frac x2\qquad(x\to\infty).
+\]
+For large $x$ this sum is therefore at least $2x/5$. Each term is at most $\log x$, so the number of primes $p\le x$ with $p\equiv a\pmod 4$ is at least
+\[
+\frac{2x}{5\log x}.
+\]
+For $x=(j+1)^2$ this lower bound equals $(j+1)^2/(5\log(j+1))$, which exceeds $j$ when $j$ is large. Hence $q_j\le(j+1)^2$ and $p_j\le(j+1)^2$ for all $j$ larger than some $j_0$.
+
+In $\sum_{j\le g}\log q_j$ the terms with $j>j_0$ are at most $2\log(g+1)$ each. The terms with $j\le j_0$ contribute at most a constant $S$, and $S\le (S/\log 3)\,g\log(g+2)$ because $g\ge1$. This proves the first bound with $A=2+S/\log 3$. The second is proved in the same way, since $\log m_t=\sum_{j\le t}\log p_j$.
+\end{proof}
+
+The next lemma collects the algebraic properties of $K$. Its main tool is that the trace form is diagonal on products of the generators. This gives both the degree and a bound for the discriminant.
+
+\begin{lemma}\label{lem:field}
+Let $g\ge1$ and $K=K_g$.
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item $[K:\mathbb{Q}]=2^{g+1}=2d$ and $|d_K|\le\bigl(4^{g+1}q_1\cdots q_g\bigr)^{2^{g+1}}$.
+\item $K/\mathbb{Q}$ is Galois, and every $\sigma\in\operatorname{Gal}(K/\mathbb{Q})$ satisfies $\sigma^2=1$. In particular the Galois group is abelian.
+\item Complex conjugation restricts to an automorphism $x\mapsto\bar x$ of $K$, and $\varphi(\bar x)=\overline{\varphi(x)}$ for every embedding $\varphi:K\to\mathbb{C}$ and every $x\in K$. The field $K$ is totally complex, and its subfield $K^+$ of elements fixed by conjugation is totally real of degree $d$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(a) Let $\Gamma=\{i,\sqrt{q_1},\dots,\sqrt{q_g}\}$. For $S\subseteq\Gamma$ put $b_S=\prod_{\gamma\in S}\gamma$ and $r_S=b_S^2=\prod_{\gamma\in S}\gamma^2\in\mathbb{Q}$. If $S\neq\emptyset$, then $r_S$ is not a square in $\mathbb{Q}$: it is negative if $i\in S$, and otherwise it is a nonempty product of distinct primes. So $b_S\notin\mathbb{Q}$, its minimal polynomial is $X^2-r_S$, and $\operatorname{Tr}_{K/\mathbb{Q}}(b_S)=0$.
+
+For $S\ne T$ we have $b_Sb_T=r_{S\cap T}\,b_{S\triangle T}$ with $S\triangle T\neq\emptyset$, and hence $\operatorname{Tr}_{K/\mathbb{Q}}(b_Sb_T)=0$. Moreover $\operatorname{Tr}_{K/\mathbb{Q}}(b_S^2)=[K:\mathbb{Q}]\,r_S\ne0$. The Gram matrix of the trace form on the family $(b_S)$ is thus diagonal with nonzero diagonal entries, so the $2^{g+1}$ elements $b_S$ are linearly independent over $\mathbb{Q}$. On the other hand $K$ is generated by $g+1$ elements of degree at most $2$, so $[K:\mathbb{Q}]\le2^{g+1}$. Therefore $[K:\mathbb{Q}]=2^{g+1}$ and the $b_S$ form a basis. They are algebraic integers, so the discriminant of this basis is $d_K$ times the square of a positive integer. Since $|r_S|\le q_1\cdots q_g$ for every $S$, and $2^{g+1}\le4^{g+1}$,
+\[
+|d_K|\le\prod_{S\subseteq\Gamma}2^{g+1}|r_S|\le\bigl(4^{g+1}q_1\cdots q_g\bigr)^{2^{g+1}} .
+\]
+
+(b) $K$ is the splitting field of $(X^2+1)\prod_j(X^2-q_j)$, so it is Galois over $\mathbb{Q}$. If $\gamma\in\Gamma$ then $\gamma^2\in\mathbb{Q}$, hence $\sigma\gamma=\pm\gamma$ and $\sigma^2\gamma=\gamma$. As $\Gamma$ generates $K$, $\sigma^2=1$. A group in which every element squares to the identity is abelian.
+
+(c) Since $K$ is normal over $\mathbb{Q}$, complex conjugation maps $K$ to itself and thus gives an element $\tau$ of the Galois group. Also, every embedding $\varphi$ has the form $x\mapsto\sigma x$ with $\sigma\in\operatorname{Gal}(K/\mathbb{Q})$. As the group is abelian, $\overline{\varphi(x)}=\tau\sigma x=\sigma\tau x=\varphi(\bar x)$. No embedding is real, because $i\in K$. For the same reason $\tau\neq1$, so its fixed field $K^+$ has degree $2^{g+1}/2=d$. For $x\in K^+$ we get $\overline{\varphi(x)}=\varphi(\bar x)=\varphi(x)$. Every embedding of $K^+$ extends to one of $K$, so $K^+$ is totally real.
+\end{proof}
+
+To turn the discriminant bound into a bound for the class number we use the following general estimate.
+
+\begin{lemma}\label{lem:classbound}
+Every number field $F$ of degree $D$ satisfies $h_F\le|d_F|\,4^{D}$.
+\end{lemma}
+
+\begin{proof}
+For $D=1$ we have $h_F=1$. Let $D\ge2$, and let $r_2\le D/2$ be the number of complex places. By Minkowski's bound every ideal class contains an integral ideal of norm at most
+\[
+X=\frac{D!}{D^D}\Bigl(\frac4\pi\Bigr)^{r_2}\sqrt{|d_F|}.
+\]
+Bernoulli's inequality gives $(1+1/k)^k\ge2$, and so $D!/D^D\le2^{1-D}$ by induction on $D$. Hence
+\[
+X\le2^{1-D}\Bigl(\frac4\pi\Bigr)^{D/2}\sqrt{|d_F|}=2\pi^{-D/2}\sqrt{|d_F|}\le\sqrt{|d_F|}.
+\]
+The number of integral ideals $\mathfrak a$ with $N(\mathfrak a)\le X$ is at most
+\begin{align*}
+\sum_{\mathfrak a}\frac{X^2}{N(\mathfrak a)^2}
+&=X^2\prod_{p}\prod_{\mathfrak p\mid p}\bigl(1-N(\mathfrak p)^{-2}\bigr)^{-1}\\
+&\le X^2\prod_p(1-p^{-2})^{-D}=X^2\Bigl(\frac{\pi^2}{6}\Bigr)^{D},
+\end{align*}
+because there are at most $D$ primes $\mathfrak p$ above each $p$, each of norm at least $p$. Since $\pi^2/6<4$, the claim follows.
+\end{proof}
+
+For the fields $K_g$ this gives the estimate that will decide how large $t$ has to be.
+
+\begin{lemma}\label{lem:classK}
+There is a constant $c_0\ge1$ such that $\log h_{K_g}\le c_0\,2^g\,g\log(g+2)$ for all $g\ge1$.
+\end{lemma}
+
+\begin{proof}
+By Lemma~\ref{lem:classbound}, Lemma~\ref{lem:field}(a) and Lemma~\ref{lem:primes},
+\begin{align*}
+\log h_K&\le2^{g+1}\Bigl((g+1)\log4+\log4+\sum_{j\le g}\log q_j\Bigr)\\
+&\le2^{g+1}\bigl((g+2)\log4+A\,g\log(g+2)\bigr).
+\end{align*}
+Since $g+2\le3g$ and $3\log4=\log64<\log81=4\log3$, we have $(g+2)\log4\le4g\log3\le4g\log(g+2)$. So we may take $c_0=2(A+4)$.
+\end{proof}
+
+\section{Many elements with the same relative norm}\label{sec:fibre}
+
+We now produce the ideal $\mathfrak b$ and the set $Z$. The first step is to see how the primes $p\equiv1\pmod4$ decompose in $K$.
+
+\begin{lemma}\label{lem:splitting}
+Let $p\equiv1\pmod4$ be a prime. Then $p$ is unramified in $K$, at least $2^g$ primes of $K$ lie above $p$, and $\bar{\mathfrak P}\ne\mathfrak P$ for every prime $\mathfrak P$ of $K$ above $p$.
+\end{lemma}
+
+\begin{proof}
+Let $\mathfrak P$ lie above $p$. Let $\sigma$ be an element of its inertia group, so that $\sigma x-x\in\mathfrak P$ for all $x\in\mathcal O_K$. Let $\gamma$ be one of the generators $i,\sqrt{q_1},\dots,\sqrt{q_g}$, and put $c=\gamma^2\in\{-1,q_1,\dots,q_g\}$. If $\sigma\gamma=-\gamma$, then $2\gamma\in\mathfrak P$, so $4c=(2\gamma)^2\in\mathfrak P\cap\mathbb{Z}=p\mathbb{Z}$. This is impossible, because $p$ is odd and $p\not\equiv3\equiv q_j\pmod4$. Hence $\sigma$ fixes all generators, and $\sigma=1$. So the inertia group is trivial and $p$ is unramified.
+
+The decomposition group of $\mathfrak P$ is therefore isomorphic to the Galois group of the residue field extension, which is cyclic of order equal to the residue degree $f$. By Lemma~\ref{lem:field}(b) all its elements square to $1$, so $f\le2$. The number of primes above $p$ is $2^{g+1}/f\ge2^g$.
+
+Finally, suppose $\bar{\mathfrak P}=\mathfrak P$. As $p\equiv1\pmod4$, there is an integer $a$ with $a^2\equiv-1\pmod p$. Then $(i-a)(i+a)=-(a^2+1)\in\mathfrak P$, so $i-\varepsilon a\in\mathfrak P$ for some $\varepsilon\in\{1,-1\}$. Applying conjugation, $-i-\varepsilon a\in\mathfrak P$. Subtracting gives $2i\in\mathfrak P$, hence $4=-(2i)^2\in\mathfrak P\cap\mathbb{Z}=p\mathbb{Z}$, a contradiction.
+\end{proof}
+
+Choosing one prime from each conjugate pair now gives many ideals with the same relative norm.
+
+\begin{lemma}\label{lem:ideals}
+For all $g,t\ge1$ there are at least $2^{td/2}$ ideals $\mathfrak A$ of $\mathcal O_K$ with $\mathfrak A\bar{\mathfrak A}=(m_t)$.
+\end{lemma}
+
+\begin{proof}
+Let $S$ be the set of primes of $K$ lying above one of $p_1,\dots,p_t$. By Lemma~\ref{lem:splitting}, $|S|\ge td$ and $(m_t)=\prod_{\mathfrak P\in S}\mathfrak P$. Conjugation maps the set of primes above each $p_j$ to itself, so it is an involution of $S$, and it has no fixed points. Thus $S$ is a union of $|S|/2$ pairs $\{\mathfrak P,\bar{\mathfrak P}\}$. Choose one prime from each pair and let $\mathfrak A$ be the product of the chosen primes. Then $\mathfrak A\bar{\mathfrak A}=\prod_{\mathfrak P\in S}\mathfrak P=(m_t)$. By unique factorization the $2^{|S|/2}\ge2^{td/2}$ choices give distinct ideals.
+\end{proof}
+
+From now on let $\varphi_1,\dots,\varphi_d$ be embeddings $K\to\mathbb{C}$, one from each complex conjugate pair. By Lemma~\ref{lem:field}(c), for every $x\in K$,
+\begin{equation}\label{eq:abs}
+|\varphi_k(x)|^2=\varphi_k(x\bar x)\quad(1\le k\le d),\qquad \prod_{k=1}^d|\varphi_k(x)|^2=|N_{K/\mathbb{Q}}(x)| .
+\end{equation}
+
+\begin{proposition}\label{prop:fibre}
+Let $g,t\ge1$. There are a nonzero ideal $\mathfrak b$ of $\mathcal O_K$, a nonzero $\mu\in\mathcal O_K$, and a nonempty finite set $Z\subset\mathfrak b$ such that $z\bar z=\mu$ for all $z\in Z$ and
+\[
+\prod_{k=1}^d\varphi_k(\mu)=m_t^{\,d}\,N(\mathfrak b),\qquad |Z|\ge\frac{2^{td/2}}{h_K\,2^{d}} .
+\]
+\end{proposition}
+
+\begin{proof}
+Write $m=m_t$, and let $\mathcal F$ be the set of ideals from Lemma~\ref{lem:ideals}. By the pigeonhole principle some ideal class contains a subset $\mathcal F_1\subseteq\mathcal F$ with $|\mathcal F_1|\ge|\mathcal F|/h_K$. Choose an integral ideal $\mathfrak b$ in the inverse class. For each $\mathfrak A\in\mathcal F_1$ the ideal $\mathfrak A\mathfrak b$ is principal, say $\mathfrak A\mathfrak b=(y_{\mathfrak A})$. Then
+\[
+(y_{\mathfrak A}\,\overline{y_{\mathfrak A}})=\mathfrak A\bar{\mathfrak A}\,\mathfrak b\bar{\mathfrak b}=m\,\mathfrak b\bar{\mathfrak b}
+\]
+does not depend on $\mathfrak A$. Fix $\mathfrak A_0\in\mathcal F_1$. For each $\mathfrak A\in\mathcal F_1$ we have $y_{\mathfrak A}\overline{y_{\mathfrak A}}=u_{\mathfrak A}\,y_{\mathfrak A_0}\overline{y_{\mathfrak A_0}}$ with a unit $u_{\mathfrak A}\in\mathcal O_K^\times$. This unit is a quotient of two elements fixed by conjugation, so $u_{\mathfrak A}\in\mathcal O_{K^+}^\times$.
+
+Since $K^+$ is totally real of degree $d$, Dirichlet's unit theorem gives $\mathcal O_{K^+}^\times\cong\{\pm1\}\times\mathbb{Z}^{d-1}$. Hence the squares have index $2^d$ in this group. By the pigeonhole principle again there is $\mathcal F_2\subseteq\mathcal F_1$ with $|\mathcal F_2|\ge|\mathcal F_1|/2^d$ on which all $u_{\mathfrak A}$ lie in the same class modulo squares. Fix $\mathfrak A_1\in\mathcal F_2$ and write $u_{\mathfrak A}=\delta_{\mathfrak A}^2u_{\mathfrak A_1}$ with $\delta_{\mathfrak A}\in\mathcal O_{K^+}^\times$. Set
+\[
+z_{\mathfrak A}=\delta_{\mathfrak A}^{-1}y_{\mathfrak A},\qquad \mu=y_{\mathfrak A_1}\overline{y_{\mathfrak A_1}}\ne0,\qquad Z=\{z_{\mathfrak A}:\mathfrak A\in\mathcal F_2\}.
+\]
+As $\overline{\delta_{\mathfrak A}}=\delta_{\mathfrak A}$, we get
+\[
+z_{\mathfrak A}\overline{z_{\mathfrak A}}=\delta_{\mathfrak A}^{-2}u_{\mathfrak A}\,y_{\mathfrak A_0}\overline{y_{\mathfrak A_0}}=u_{\mathfrak A_1}y_{\mathfrak A_0}\overline{y_{\mathfrak A_0}}=\mu .
+\]
+Moreover $(z_{\mathfrak A})=\mathfrak A\mathfrak b\subseteq\mathfrak b$, so $z_{\mathfrak A}\in\mathfrak b$. Cancelling $\mathfrak b$ shows that $z_{\mathfrak A}$ determines $\mathfrak A$. Therefore $|Z|=|\mathcal F_2|\ge2^{td/2}/(h_K2^d)$.
+
+It remains to compute the product. Conjugate ideals have the same norm, so $N(\mathfrak A)^2=N(\mathfrak A\bar{\mathfrak A})=N((m))=m^{2d}$, that is, $N(\mathfrak A)=m^d$. With $z=z_{\mathfrak A}$ for any $\mathfrak A\in\mathcal F_2$, \eqref{eq:abs} gives
+\[
+\prod_k\varphi_k(\mu)=\prod_k|\varphi_k(z)|^2=|N_{K/\mathbb{Q}}(z)|=N(\mathfrak A)N(\mathfrak b)=m^dN(\mathfrak b).\qedhere
+\]
+\end{proof}
+
+\section{From lattices to unit distances}\label{sec:geometry}
+
+The geometric step works for any subgroup of $\mathbb{C}^d$ that is suitably separated and on which one coordinate is injective.
+
+\begin{proposition}\label{prop:geometry}
+Let $d\ge1$, let $r_1,\dots,r_d>0$ and $0<\rho\le2$, and let $\Lambda$ be an additive subgroup of $\mathbb{C}^d$ such that
+\begin{enumerate}[label=\textup{(\roman*)}]
+\item every nonzero $x\in\Lambda$ satisfies $|x_k|>\rho r_k$ for some $k$;
+\item if $x\in\Lambda$ and $x_1=0$, then $x=0$.
+\end{enumerate}
+Let $Z\subset\Lambda$ be a finite set with $|z_k|=r_k$ for all $z\in Z$ and all $k$. Then there is a set $P\subset\mathbb{R}^2$ of $n$ points with
+\[
+|Z|\le n\le(8/\rho)^{2d},\qquad |Z|\,n\le2\cdot64^d\,u(P).
+\]
+\end{proposition}
+
+\begin{proof}
+For $c>0$ let $B(c)=\{x\in\Lambda:|x_k|\le c\,r_k\text{ for all }k\}$.
+
+We first bound $|B(2)|$. If $x\in B(2)$, then the real and imaginary parts of $x_k$ lie in $[-2r_k,2r_k]$. Cover this interval by consecutive half-open intervals of length $\rho r_k/\sqrt2$, starting at $-2r_k$. The number needed is at most $4\sqrt2/\rho+1\le8/\rho$, because $\rho\le2<8-4\sqrt2$. This divides the polydisc into at most $(8/\rho)^{2d}$ cells. Two points in the same cell differ by less than $\rho r_k$ in modulus in the $k$-th coordinate, for every $k$. By (i), applied to their difference, a cell contains at most one point of $\Lambda$. Hence $B(2)$ is finite and $|B(2)|\le(8/\rho)^{2d}$.
+
+Next we compare $B(2)$ with $B(1)$. Use the same construction with intervals of length $2r_k/3$. Now $7$ intervals suffice for each real coordinate, so there are at most $49^d$ cells. Two points in the same cell differ in the $k$-th coordinate by at most $\tfrac{2\sqrt2}{3}r_k<r_k$. If $x_0\in B(2)$ lies in a given cell, then $x\mapsto x-x_0$ maps the points of $B(2)$ in that cell injectively into $B(1)$. Therefore
+\begin{equation}\label{eq:doubling}
+|B(2)|\le49^d\,|B(1)|\le64^d\,|B(1)|.
+\end{equation}
+
+Let $\pi(x)=x_1/r_1$. By (ii) the map $\pi:\Lambda\to\mathbb{C}$ is injective. Identify $\mathbb{C}$ with $\mathbb{R}^2$ and set $P=\pi(B(2))$, so that $n=|P|=|B(2)|\le(8/\rho)^{2d}$. Since $Z\subseteq B(1)\subseteq B(2)$, also $|Z|\le n$. For $a\in B(1)$ and $z\in Z$ the triangle inequality gives $a+z\in B(2)$, and
+\[
+|\pi(a+z)-\pi(a)|=|z_1|/r_1=1.
+\]
+So $(\pi(a),\pi(a+z))$ is an ordered pair of points of $P$ at distance $1$. By injectivity of $\pi$ it determines $a$ and $a+z$, hence $a$ and $z$. Counting ordered pairs and using \eqref{eq:doubling},
+\[
+2u(P)\ge|Z|\,|B(1)|\ge64^{-d}\,|Z|\,n.\qedhere
+\]
+\end{proof}
+
+Applying this to the ideal $\mathfrak b$ gives the point sets we need.
+
+\begin{proposition}\label{prop:pointset}
+Let $g,t\ge1$ and $d=2^g$. There is a set $P\subset\mathbb{R}^2$ of $n$ points such that
+\[
+\frac{2^{td/2}}{h_K2^d}\le n\le(1024\,m_t)^d,\qquad u(P)\ge\frac{2^{td/2}}{2\,h_K\,128^d}\;n .
+\]
+\end{proposition}
+
+\begin{proof}
+Take $\mathfrak b,\mu,Z$ from Proposition~\ref{prop:fibre} and write $m=m_t$. By \eqref{eq:abs}, $\varphi_k(\mu)=|\varphi_k(z)|^2>0$ for any $z\in Z$. Put
+\[
+\Lambda=\{(\varphi_1(x),\dots,\varphi_d(x)):x\in\mathfrak b\},\qquad r_k=\sqrt{\varphi_k(\mu)},\qquad \rho=\frac1{2\sqrt m}.
+\]
+Then $\rho\le2$. The image of $Z$ in $\Lambda$ has $|Z|$ elements, and their $k$-th coordinates have modulus $r_k$. Condition (ii) of Proposition~\ref{prop:geometry} holds because $\varphi_1$ is injective.
+
+For condition (i), let $0\ne x\in\mathfrak b$ and suppose that $|\varphi_k(x)|\le\rho r_k$ for all $k$. Since $(x)\subseteq\mathfrak b$, the norm $N(\mathfrak b)$ divides $|N_{K/\mathbb{Q}}(x)|$. By \eqref{eq:abs} and Proposition~\ref{prop:fibre},
+\begin{align*}
+N(\mathfrak b)\le|N_{K/\mathbb{Q}}(x)|&=\prod_k|\varphi_k(x)|^2\le\rho^{2d}\prod_k\varphi_k(\mu)\\
+&=\rho^{2d}m^dN(\mathfrak b)=4^{-d}N(\mathfrak b),
+\end{align*}
+which is impossible.
+
+Proposition~\ref{prop:geometry} now gives a set $P$ of $n$ points with
+\[
+|Z|\le n\le(16\sqrt m)^{2d}=(256\,m)^d\le(1024\,m)^d,\qquad u(P)\ge\frac{|Z|\,n}{2\cdot64^d}.
+\]
+Insert the lower bound for $|Z|$ from Proposition~\ref{prop:fibre}.
+\end{proof}
+
+\section{Proof of the main theorem}\label{sec:end}
+\sloppy
+
+It remains to choose $t$ as a function of $g$ and to let $g$ grow.
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Let $C>0$ and $N$ be given, and let $c_0,c_1$ be the constants of Lemmas~\ref{lem:classK} and~\ref{lem:primes}. For $g\ge1$ put
+\[
+d=2^g,\qquad t=\lceil8c_0\,g\log(g+2)\rceil+64,
+\]
+and let $P$ be the set of $n$ points given by Proposition~\ref{prop:pointset}. We show that $P$ has the required properties once $g$ is large enough. Write $L=\log2$, so that $\tfrac12<L<1$. By Lemma~\ref{lem:classK} and the choice of $t$,
+\begin{equation}\label{eq:h}
+\log h_K\le c_0\,d\,g\log(g+2)\le\frac{d(t-64)}8=\frac{td}8-8d\le\frac{td}4L-8d .
+\end{equation}
+
+The lower bound for $n$ in Proposition~\ref{prop:pointset} and \eqref{eq:h} give
+\[
+\log n\ge\frac{td}2L-\log h_K-dL\ge\frac{td}4L+8d-dL\ge7d .
+\]
+Hence $n\ge e^{7\cdot2^g}$, so $n>16$ always and $n\ge N$ for large $g$. Also $\log n\ge d=2^g$, and therefore
+\begin{equation}\label{eq:loglog}
+\log\log n\ge gL>0 .
+\end{equation}
+
+The lower bound for $u(P)$ and \eqref{eq:h} give
+\begin{equation}\label{eq:gain}
+\log\frac{u(P)}n\ge\frac{td}2L-\log h_K-7dL-L\ge\frac{td}4L+8d-7dL-L\ge\frac{td}4L ,
+\end{equation}
+where the last step uses $7dL+L\le8dL<8d$.
+
+Finally, $\log1024=10L<7$, so the upper bound for $n$ and Lemma~\ref{lem:primes} give $\log n\le d\bigl(7+c_1t\log(t+2)\bigr)$. Together with \eqref{eq:loglog},
+\[
+\frac{C\log n}{\log\log n}\le\frac{C\,d\,\bigl(7+c_1t\log(t+2)\bigr)}{gL}.
+\]
+The right-hand side is less than $\frac{td}4L$ if and only if
+\begin{equation}\label{eq:cond}
+4C\Bigl(\frac7t+c_1\log(t+2)\Bigr)<g\,L^2 .
+\end{equation}
+By its definition $t=O(g\log(g+2))$, so $\log(t+2)=O(\log(g+2))$. The left-hand side of \eqref{eq:cond} is therefore $O(\log(g+2))$ as $g\to\infty$, with $C,c_0,c_1$ fixed, and \eqref{eq:cond} holds for all large $g$. For such $g$, \eqref{eq:gain} yields
+\[
+\log u(P)\ge\log n+\frac{td}4L>\log n+\frac{C\log n}{\log\log n}=\Bigl(1+\frac C{\log\log n}\Bigr)\log n ,
+\]
+that is, $u(P)>n^{1+C/\log\log n}$. Taking $g$ large enough that also $n\ge N$ completes the proof.
+\end{proof}
+
+\appendix
+\section{Formal statement and how this paper was made}
+This paper was written by a language model from a proof formalized in Lean~4, using \texttt{leanpaper}. Lean accepts the formal proof, which uses no axioms beyond Lean's standard ones (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}). That guarantees the formal statement below, not the wording of this paper. It uses theorems from other Lean libraries besides Mathlib, which Lean checked as well: \texttt{Ideal.\allowbreak absNorm\_\allowbreak map\_\allowbreak of\_\allowbreak ringEquiv}, \texttt{TauCeti.\allowbreak Multiquadratic.\allowbreak sqrtTower\_\allowbreak def}, \texttt{TauCeti.\allowbreak Multiquadratic.\allowbreak squareClass\_\allowbreak of\_\allowbreak sqrt\_\allowbreak mem}, \texttt{TauCeti.\allowbreak Multiquadratic.\allowbreak sqrtTower\_\allowbreak succ}, \texttt{TauCeti.\allowbreak Multiquadratic.\allowbreak sqrtTower\_\allowbreak zero}, \texttt{NumberField.\allowbreak units\_\allowbreak sq\_\allowbreak index\_\allowbreak le}, \texttt{NumberField.\allowbreak abs\_\allowbreak discr\_\allowbreak le\_\allowbreak of\_\allowbreak basis\_\allowbreak isIntegral}, \texttt{chebyshev\_asymptotic\_pnt}, \texttt{TauCeti.\allowbreak DedekindDomain.\allowbreak exists\_\allowbreak transversal\_\allowbreak family}, \texttt{NumberField.\allowbreak classNumber\_\allowbreak le\_\allowbreak bound}. Two further language-model passes, one comparing the paper with the formal proof and one reading it alone, ended without objections to the mathematics. The formal statement of the main theorem is:
+\begin{Verbatim}[breaklines,breakanywhere,fontsize=\small]
+noncomputable def unitDist (P : Finset (EuclideanSpace ℝ (Fin 2))) : ℕ :=
+  (P.offDiag.filter (fun pq => dist pq.1 pq.2 = 1)).card / 2
+
+theorem erdos_unit_distance_uniform_constant_false :
+    ∀ C : ℝ, 0 < C → ∀ N : ℕ,
+      ∃ (n : ℕ) (P : Finset (EuclideanSpace ℝ (Fin 2))),
+        N ≤ n ∧ P.card = n ∧
+        (n : ℝ) ^ (1 + C / Real.log (Real.log n)) < (unitDist P : ℝ)
+\end{Verbatim}
+
+\medskip\noindent The numbered results correspond to the following parts of the formal proof.
+\begin{center}\begin{tabular}{@{}lp{0.68\textwidth}@{}}\toprule
+Theorem~\ref{thm:main} & \texttt{Erdos.erdos\_\allowbreak unit\_\allowbreak distance\_\allowbreak uniform\_\allowbreak constant\_\allowbreak false} \\
+Lemma~\ref{lem:primes} & \texttt{Erdos.q3\_\allowbreak log\_\allowbreak sum\_\allowbreak le, Erdos.log\_\allowbreak m\_\allowbreak le} \\
+Lemma~\ref{lem:field} & \texttt{Erdos.mq\_\allowbreak Kf\_\allowbreak finrank\_\allowbreak eq, Erdos.Kf\_\allowbreak discr\_\allowbreak le, Erdos.Kf\_\allowbreak isAbelianGalois, Erdos.Kf\_\allowbreak aut\_\allowbreak involutive, Erdos.Kf\_\allowbreak isTotallyComplex, Erdos.Kf\_\allowbreak maximalReal\_\allowbreak finrank} \\
+Lemma~\ref{lem:classbound} & \texttt{NumberField.classNumber\_\allowbreak le\_\allowbreak bound} \\
+Lemma~\ref{lem:classK} & \texttt{Erdos.log\_\allowbreak classNumber\_\allowbreak Kf\_\allowbreak le} \\
+Lemma~\ref{lem:splitting} & \texttt{Erdos.Kf\_\allowbreak ramificationIdxIn\_\allowbreak eq\_\allowbreak one, Erdos.Kf\_\allowbreak card\_\allowbreak primesOver\_\allowbreak ge, Erdos.Kf\_\allowbreak conj\_\allowbreak primesOver\_\allowbreak ne} \\
+Lemma~\ref{lem:ideals} & \texttt{Erdos.exists\_\allowbreak ideal\_\allowbreak family} \\
+Proposition~\ref{prop:fibre} & \texttt{Erdos.arithmetic\_\allowbreak construction} \\
+Proposition~\ref{prop:geometry} & \texttt{Erdos.geometric\_\allowbreak core} \\
+Proposition~\ref{prop:pointset} & \texttt{Erdos.exists\_\allowbreak good\_\allowbreak pointset} \\
+\bottomrule\end{tabular}\end{center}
+\end{document}

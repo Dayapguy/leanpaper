@@ -81,7 +81,7 @@ def extract(project: Path, file: Path, decls: list, use_cache: bool = True, time
         rel = str(file.resolve().relative_to(project.resolve())).replace(os.sep, "/")
         cmd = ["lake", "env", "lean", "--run", str(EXTRACTOR), rel, *todo]
         print(f"leanpaper: elaborating {rel} for {len(todo)} declaration(s) ...", file=sys.stderr)
-        p = subprocess.run(cmd, cwd=project, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
+        p = subprocess.run(cmd, cwd=project, env=lean_env(project), capture_output=True, text=True, encoding="utf-8", timeout=timeout)
         lines = [l for l in p.stdout.splitlines() if l.startswith("{")]
         if not lines:
             sys.exit(f"leanpaper: extractor failed (exit {p.returncode}):\n{p.stderr[-3000:]}{p.stdout[-3000:]}")
@@ -96,10 +96,23 @@ def extract(project: Path, file: Path, decls: list, use_cache: bool = True, time
     return out
 
 
+def external_roots(project: Path) -> list:
+    """Root modules of the packages the project depends on (`Mathlib`, ...)."""
+    m = project / "lake-manifest.json"
+    here = [project / p["dir"] for p in json.loads(m.read_text(encoding="utf-8")).get("packages", [])
+            if p.get("type") == "path"] if m.exists() else []
+    dirs = [*(project / ".lake" / "packages").glob("*"), *here]
+    return sorted({f.stem for d in dirs for f in d.glob("*.lean") if f.stem != "lakefile"})
+
+
+def lean_env(project: Path) -> dict:
+    return {**os.environ, "LEANPAPER_EXTERNAL": ",".join(external_roots(project))}
+
+
 def lean_trust(project: Path, module: str, decl: str) -> dict | None:
     """What `decl` rests on, from the compiled project (None if it is not built)."""
     p = subprocess.run(["lake", "env", "lean", "--run", str(EXTRACTOR), "--trust", module, decl], cwd=project,
-                       capture_output=True, text=True, encoding="utf-8", timeout=1800)
+                       env=lean_env(project), capture_output=True, text=True, encoding="utf-8", timeout=1800)
     line = next((x for x in p.stdout.splitlines() if x.startswith("{")), None)
     if line is None:
         print(f"leanpaper: no dependency record from the compiled {module} (run `lake build`?): "
