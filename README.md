@@ -28,7 +28,9 @@ redistributed: rebuild them with `bench/setup.sh` and `bench/runall.sh`.
 ## A real paper instead of a translation: `paper.py`
 
 ```
-python paper.py PROJECT Lemma.a Lemma.b Main.theorem --out paper.pdf
+python paper.py PROJECT Main.theorem --out paper.pdf                  # its lemmas are found automatically, in all files
+python paper.py PROJECT Lemma.a Lemma.b Main.theorem --out paper.pdf  # or name them yourself
+python paper.py PROJECT Main.theorem --save-json proofs.json          # Lean only: on a machine without an LLM
 python paper.py --from-json proofs.json --about "Putnam 1963, Problem A2" --out paper.pdf
 ```
 
@@ -60,8 +62,9 @@ The appendix names the axioms the main theorem rests on, read off Lean's checked
 anything below it is unproved (`sorry`), in whichever file, or if it needs an axiom of its own, a
 warning opens the paper and names the culprit. `python bench/trustcheck.py` tries nine cases
 (a gap in a helper, two levels down, in a private lemma, in another file, in a definition, an extra
-axiom, `native_decide`, two sound proofs): all nine are reported correctly. There is no independent
-kernel replay; use leanaudit for that. Proofs saved by an older `--json` have no axiom record,
+axiom, `native_decide`, two sound proofs) and two across files of Lean's module system, which hides
+imported proofs: all eleven are reported correctly. The project must be built (`lake build`).
+There is no independent kernel replay; use leanaudit for that. Proofs saved by an older `--json` have no axiom record,
 and the paper then says so.
 
 ### For AI agents: `paper.agent.json`
@@ -73,7 +76,7 @@ reuse the result (`agentfile.py`):
 - every numbered result: LaTeX statement and proof, the results it uses, its Lean declarations;
 - every step of the proofs, marked `lean` (Lean states and proves it, with the line), `writer` (the
   paper's own reasoning, which Lean never saw: check these first) or `cited`;
-- the declarations the proof depends on, and the Lean source itself.
+- the declarations the proof depends on, and the Lean source itself if it is short (60,000 characters).
 
 The script verifies that each quoted passage and Lean line exists. That the two say the same is an
 LLM's judgment. On the 15 test papers: 368 steps, 219 `lean`, 129 `writer`, 20 `cited`.
@@ -91,6 +94,32 @@ So a reader without the Lean text misses errors, and one with it does not. **The
 shown to beat the plain Lean source**: the test is too easy (short proofs, near-perfect scores), and
 the file is about 3.5 times as long as the source. The exam was written by one LLM and
 answered independently by a second call of the same model, which agreed on all 72 questions.
+
+### A long proof
+
+[math-inc/Erdos1196](https://github.com/math-inc/Erdos1196) (Apache-2.0, AI-written, Lean 4.30): the
+main theorem, its 118 lemmas in 12 files (about 170,000 characters of Lean) were collected
+automatically and became a 7-page paper with 7 lemmas
+([examples/erdos1196](examples/erdos1196/erdos1196.pdf)). The referees had two objections to the first
+version (two lemmas said more than Lean proves), none to the mathematics of the second. Of its 74
+steps, 62 are stated in Lean, 10 are the writer's, 2 cited. The route is that of the write-up in that
+repository, which the writer did not see. Checked by the AI that maintains this project, not by a
+mathematician.
+
+The same agent test on this paper (`bench/longcheck.py`, 2026-12-22, Haiku, no tools):
+
+| The reader gets | prompt, characters | planted error found | sound paper accepted | exam |
+|---|---|---|---|---|
+| paper | 15,000 | 7/8 | 3/3 | 17/18 (one sheet unanswered) |
+| Lean source | 175,000 | | | 23/24 |
+| paper + Lean source | 185,000 | 8/8 | 3/3 | 24/24 |
+| paper + agent file | 115,000 | 8/8 | 3/3 | 24/24 |
+
+For proofs of this length the agent file leaves out the source (`lean_files` has the paths and
+hashes), so it does the same job here with 40% less to read. The differences between the rows are
+one or two answers, and three of the eight planted errors are near copies of others, so this is
+weak evidence. Each referee of `paper.py` caught 7 of the 8; both missed the same one, a
+normalizing constant inverted in the introduction.
 
 ## How the step-by-step page works
 

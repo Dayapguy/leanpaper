@@ -27,4 +27,13 @@ for name, (status, gaps) in WANT.items():
     ok = t["status"] == status and t["unproved"] == gaps and bool(warning) == (status in ("incomplete", "assumptions"))
     bad += not ok
     print(f"{'ok ' if ok else 'BAD'} {name}: {t['status']}, axioms {t['axioms']}, unproved {t['unproved']}\n      {text}")
+# across files of the module system, where a file does not see the proofs it imports: paper.py's own route
+g = proj / "Lib" / "ModCases.lean"
+for name, status, gaps, lemmas in (("Lib.viaModule", "proved", [], ["Lib.innerFine", "Lib.modFine"]),
+                                   ("Lib.viaModuleGap", "incomplete", ["Lib.innerGap"], ["Lib.innerGap", "Lib.modGap"])):
+    sks = paper.collect(proj, name, g)
+    t, found = agentfile.trust(sks[-1].data), [sk.data["decl"] for sk in sks[:-1]]
+    ok = (t["status"], t["unproved"], found) == (status, gaps, lemmas)
+    bad += not ok
+    print(f"{'ok ' if ok else 'BAD'} {name}: {t['status']}, unproved {t['unproved']}, lemmas found {found}")
 sys.exit(bad > 0)

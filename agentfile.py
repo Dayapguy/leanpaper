@@ -8,11 +8,15 @@ only if both quotes really occur, and says in the file what was and was not chec
 """
 from __future__ import annotations
 
+import concurrent.futures as cf
 import hashlib
 import json
 import re
 
 import leanpaper as lp
+
+EMBED_CAP = 60_000     # characters of Lean source up to which the file carries the source itself
+SECTION_CAP = 25_000   # length of a paper from which its sections are linked separately
 
 STANDARD = {"propext", "Classical.choice", "Quot.sound"}
 COMPILED = re.compile(r"\._native\.|^Lean\.(?:ofReduceBool|ofReduceNat|trustCompiler)$")
@@ -20,13 +24,13 @@ FORMAT = "leanpaper-agent/1"
 
 HOW_TO_READ = (
     "This file accompanies a mathematics paper written by a language model from a Lean 4 proof. "
-    "Checked by Lean: the formal statements and proofs in `lean_source`, as far as `trust` says. Not checked by Lean: "
+    "Checked by Lean: the formal statements and proofs in the files of `lean_files` (included in `lean_source` when short), as far as `trust` says. Not checked by Lean: "
     "the LaTeX statements, the prose, and that they mean the same as the formal statements. "
     "`results` are the numbered results in order; `lean` lists the declarations (and local `have`s) named by the writer. "
     "`steps` are claims inside the proofs, with a `basis`: `lean` = Lean states and proves this claim at `lean_lines`; "
     "`writer` = the claim is the writer's own reasoning or computation, which Lean never saw in this form, so check it "
     "first; `cited` = a standard theorem used without proof. The script verified that `quote` occurs in the paper and "
-    "`lean_quote` in the source; a language model judged that they correspond. To reuse the result, use "
+    "`lean_quote` in the source; a language model judged that they correspond. In `lean_declarations` the prefix `namespace` is left out of all names. To reuse the result, use "
     "`main_theorem.lean_statement`, not the LaTeX.")
 
 LINK = r"""Below are a mathematics paper and the Lean 4 development it was written from. Lean has checked the development; nobody has checked the paper. Connect them, so that a reader can check one step without rereading everything.
@@ -131,9 +135,9 @@ def squash(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def parse_links(body: str, sources: dict):
+def parse_links(body: str, sources: dict, section: str | None = None):
     """Parser for the linking call: keeps steps whose quotes are real; unusable if a third are not."""
-    flat = squash(body)
+    flat, part = squash(body), squash(section or body)
 
     def locate(q, line):
         """File and line range of a piece of Lean text near the line named, blind to the amount of white space.
@@ -151,7 +155,7 @@ def parse_links(body: str, sources: dict):
 
     def good(out):
         obj = lp.last_json(out, ("steps",)) or lp.last_json(re.sub(r'\\(?!["\\/])', r"\\\\", out), ("steps",))
-        if not obj or not isinstance(obj.get("steps"), list) or not obj["steps"]:
+        if not obj or not isinstance(obj.get("steps"), list) or (not obj["steps"] and section is None):
             return None
         kept, bad = [], 0
         for s in obj["steps"]:
@@ -159,7 +163,7 @@ def parse_links(body: str, sources: dict):
                 bad += 1
                 continue
             q, at = squash(str(s.get("quote", ""))), locate(str(s.get("lean_quote") or ""), s.get("lean_line"))
-            if len(q) < 8 or flat.count(q) != 1 or (s["basis"] == "lean" and not at):
+            if len(q) < 8 or flat.count(q) != 1 or q not in part or (s["basis"] == "lean" and not at):
                 bad += 1
                 continue
             kept.append({"quote": q, "claim": s.get("claim", ""), "basis": s["basis"],
@@ -172,13 +176,47 @@ def parse_links(body: str, sources: dict):
     return good
 
 
-def build(d: dict, sks: list, ask, cmd: str, referees: dict, tex: str = "") -> dict:
+def link(body: str, sources: dict, numbered: str, ask, cmd: str) -> dict | None:
+    """All steps of the paper; a long paper is linked one section at a time."""
+    head = LINK + "\nTHE LEAN DEVELOPMENT:\n" + numbered + "\n\nTHE PAPER:\n" + body
+    parts = re.split(r"(?=\\section\{)", body)
+    if len(body) <= SECTION_CAP or len(parts) < 3:
+        r = ask(head, cmd, "link the steps of the paper to Lean", parse_links(body, sources))
+        return r and {**r, "failed": []}
+    parts = [p for p in parts if p.strip()]
+
+    def one(p):
+        title = re.match(r"\\section\{(.*)", p)
+        title = title.group(1)[:80] if title else "the beginning"
+        # the paper as a whole is left out: a change in one section must not touch the others
+        prompt = (LINK + "\nTHE LEAN DEVELOPMENT:\n" + numbered + "\n\nONE SECTION OF THE PAPER (list the steps of this "
+                  "section only):\n" + p)
+        return title, ask(prompt, cmd, f"link the section {title} to Lean", parse_links(body, sources, p))
+    with cf.ThreadPoolExecutor(3) as ex:
+        got = list(ex.map(one, parts))
+    if not any(r for _, r in got):
+        return None
+    return {"steps": [s for _, r in got if r for s in r["steps"]], "dropped": sum(r["dropped"] for _, r in got if r),
+            "failed": [t for t, r in got if not r]}
+
+
+def shorten(x: dict, space: str) -> dict:
+    """A declaration for the file: nothing empty, and without the namespace `space`."""
+    def cut(s):
+        return re.sub(rf"(?<![\w.]){re.escape(space)}\.", "", s) if space else s
+    y = {"name": cut(x["name"]), "kind": x["kind"], "module": x["module"], "lines": [x["line"], x["end_line"]],
+         "statement": cut(squash(x["statement"])).removeprefix(cut(x["name"])).strip(), "uses": list(map(cut, x["uses"]))}
+    return {k: v for k, v in y.items() if v} | ({"unproved": True} if x["unproved"] else {})
+
+
+def build(d: dict, sks: list, ask, cmd: str, referees: dict, tex: str = "",
+          statement: str = "") -> dict:
     """The companion file as a dict. `d` is the paper, `ask` runs an LLM command (paper.ask)."""
     main = sks[-1].data
     sources = {}
     for sk in sks:
         sources.setdefault(sk.data.get("file") or "source.lean", sk.data.get("_source") or sk.src.decode("utf-8"))
-    names = {x["name"]: x for sk in reversed(sks) for x in declarations(sk.data)}
+    names = {x["name"]: x for sk in sks for x in declarations(sk.data)}   # the main theorem's record wins
     where = {}
     for line in d.get("map", "").splitlines():
         lab, _, name = line.partition("|")
@@ -192,15 +230,20 @@ def build(d: dict, sks: list, ask, cmd: str, referees: dict, tex: str = "") -> d
             sk = next((s for n, s in given.items() if n == decl or n.endswith("." + decl)), None)
             r["lean"].append({"declaration": decl, "have": have or None, "file": sk.data.get("file") if sk else None,
                               "declaration_statement": sk.data["signature"] if sk else None})
-    numbered = "\n\n".join(f"FILE {f}\n" + "\n".join(f"{i:4}| {x}" for i, x in enumerate(s.split("\n"), 1))
-                           for f, s in sources.items())
-    links = ask(LINK + "\nTHE LEAN DEVELOPMENT:\n" + numbered + "\n\nTHE PAPER:\n" + d["body"], cmd,
-                "link the steps of the paper to Lean", parse_links(d["body"], sources))
+    def numbered(some):
+        return "\n\n".join(f"FILE {f}\n" + "\n".join(f"{i:4}| {x}" for i, x in enumerate(s.split("\n"), 1))
+                           for f, s in some.items())
+    links = link(d["body"], sources, numbered(sources), ask, cmd)
+    # the namespace most names share is said once
+    heads = [n.rsplit(".", 1)[0] for n in names if "." in n]
+    space = max(set(heads), key=heads.count) if len(heads) * 2 > len(names) else ""
+    embed = sum(map(len, sources.values())) <= EMBED_CAP
     t = main.get("trust") or {}
     return {
         "format": FORMAT, "how_to_read": HOW_TO_READ, "title": d["title"], "abstract": d["abstract"],
         "tex_sha256": hashlib.sha256(tex.encode()).hexdigest() if tex else None,
-        "main_theorem": {"lean_name": main["decl"], "lean_statement": main["signature"], "file": main.get("file"),
+        "main_theorem": {"lean_name": main["decl"], "lean_statement": main["signature"],
+                         "statement_with_definitions": statement or None, "file": main.get("file"),
                          "paper_label": next((r["label"] for r in res if any(x["declaration"] == main["decl"] and not x["have"]
                                                                                for x in r["lean"])), None)},
         "trust": {**trust(main), "checked_by": "Lean elaborated the file and its kernel accepted the declarations; no "
@@ -209,11 +252,19 @@ def build(d: dict, sks: list, ask, cmd: str, referees: dict, tex: str = "") -> d
         "referees": referees,
         "results": res,
         "steps": links["steps"] if links else None,
+        "sections_without_steps": links["failed"] if links else None,
         "steps_dropped": links["dropped"] if links else None,
-        "lean_declarations": list(names.values()),
-        "lean_source": sources,
+        "namespace": space or None,
+        "lean_declarations": [shorten(x, space) for x in names.values()],
+        "lean_files": {f: {"sha256": hashlib.sha256(s.encode()).hexdigest(), "lines": s.count("\n") + 1}
+                       for f, s in sources.items()},
+        "lean_source": sources if embed else None,
     }
 
 
 def dump(a: dict) -> str:
-    return json.dumps(a, ensure_ascii=False, indent=1)
+    """JSON with one line per result, step and declaration: greppable, and half the size of an indented file."""
+    def one(v):
+        return json.dumps(v, ensure_ascii=False)
+    return "{\n" + ",\n".join(f"{one(k)}: " + ("[\n" + ",\n".join(map(one, v)) + "\n]" if isinstance(v, list) and v else one(v))
+                              for k, v in a.items()) + "\n}\n"

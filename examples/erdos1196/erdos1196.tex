@@ -1,0 +1,284 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1.2in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{xcolor}
+\usepackage{fontspec}
+\setmonofont{DejaVuSansMono.ttf}[Scale=0.76]
+\usepackage{microtype,enumitem,booktabs,fvextra,newunicodechar}
+\newunicodechar{ℓ}{\ensuremath{\ell}}
+\newunicodechar{∣}{\ensuremath{\mid}}
+\newunicodechar{∤}{\ensuremath{\nmid}}
+\usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{claim}[theorem]{Claim}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\begin{document}
+\begin{center}{\LARGE A logarithmic bound for primitive sets of integers above $x$\par}\end{center}
+\bigskip
+\begin{abstract}
+We show that there is a constant $C$ such that, for every sufficiently large integer $x$ and every primitive set $A$ of integers contained in $[x,\infty)$, the series $\sum_{a\in A}1/(a\log a)$ converges and is at most $1+C/\log x$. This answers affirmatively the question of Erd\H{o}s Problem 1196, which asks for the bound $1+o(1)$. The proof constructs a sub-Markov chain on the integers $n\ge x$ that moves from $m$ to proper multiples $mq$ with weights built from the von Mangoldt function, and that visits each $n$ with total mass exactly $1/(B_x\,n\log n)$, where $B_x=1+O(1/\log x)$. A path of the chain is a divisibility chain, so it meets a primitive set at most once, and the bound follows.
+\end{abstract}
+
+\section{Introduction}
+
+A set $A$ of natural numbers is called \emph{primitive} if no element of $A$ divides another: whenever $m,n\in A$ and $m\mid n$, we have $m=n$. Erd\H{o}s Problem 1196 asks whether the sum of $1/(a\log a)$ over a primitive set contained in $[x,\infty)$ is at most $1+o(1)$ as $x\to\infty$. We prove that it is, with an explicit rate.
+
+\begin{theorem}\label{thm:main}
+There exist a real number $C$ and a natural number $x_0$ such that, for every integer $x\ge x_0$ and every primitive set $A$ of natural numbers with $A\subseteq[x,\infty)$, the series $\sum_{a\in A}\frac{1}{a\log a}$ converges and
+\[
+\sum_{a\in A}\frac{1}{a\log a}\;\le\;1+\frac{C}{\log x}.
+\]
+\end{theorem}
+
+The idea is to find a random process on the integers $n\ge x$ that moves only from an integer to one of its proper multiples, and that visits each $n$ with probability proportional to $1/(n\log n)$. A path of such a process is a chain under divisibility, so it meets a primitive set $A$ at most once. Hence the visiting probabilities of the elements of $A$ add up to at most $1$. If the probability of visiting $n$ is $1/(B_x\,n\log n)$, this gives $\sum_{a\in A}1/(a\log a)\le B_x$, and it remains to show that $B_x=1+O(1/\log x)$.
+
+The process is dictated by the identity $\sum_{q\mid n}\Lambda(q)=\log n$, where $\Lambda$ is the von Mangoldt function. We write $1/(n\log n)=\frac{1}{n\log^2 n}\sum_{q\mid n}\Lambda(q)$ and interpret the term belonging to $q$ as the mass arriving at $n$ by a jump from $n/q$. This is possible when $n/q\ge x$. The terms with $n/q<x$ must be supplied by the initial distribution. So must the terms with $q$ below a fixed cutoff $Y$; excluding these small jumps is what makes the total outgoing mass at each sufficiently large state at most $1$.
+
+Section~\ref{sec:tail} proves the one analytic estimate we need, an asymptotic formula for tails of $\sum_q\Lambda(q)/(q\log^2(mq))$. Its only inputs are Chebyshev's bound and partial summation. Section~\ref{sec:chain} defines the chain, bounds its outgoing mass, and computes the total mass $B_x$ of the unnormalized initial distribution. Section~\ref{sec:hits} computes the visiting masses and proves Theorem~\ref{thm:main}.
+
+Throughout, $m,n,q$ denote positive integers and $\log^2 t=(\log t)^2$. All series below have nonnegative terms, so they may be rearranged freely.
+
+\section{A tail estimate}\label{sec:tail}
+
+Let $M(t)=\sum_{q\le t}\Lambda(q)/q$. We first recall Mertens' estimate for $M$, with the short classical proof.
+
+\begin{lemma}\label{lem:mertens}
+There is a constant $C_0>0$ such that $|M(t)-\log t|\le C_0$ for all real $t\ge 2$, and $|M(y-1)-\log y|\le C_0$ for all integers $y\ge2$.
+\end{lemma}
+
+\begin{proof}
+Let $N\ge1$ be an integer. Summing $\log n=\sum_{m\mid n}\Lambda(m)$ over $n\le N$ gives $\log N!=\sum_{m\le N}\Lambda(m)\lfloor N/m\rfloor$. Therefore
+\[
+N\,M(N)-\log N!=\sum_{m\le N}\Lambda(m)\Bigl(\frac Nm-\Bigl\lfloor\frac Nm\Bigr\rfloor\Bigr)
+\]
+lies between $0$ and $\psi(N)=\sum_{m\le N}\Lambda(m)$, and $\psi(N)\le cN$ for an absolute constant $c$ by Chebyshev's bound. Moreover
+\[
+N\log N-N+1=\int_1^N\log t\,dt\le\log N!\le N\log N,
+\]
+so $|\frac1N\log N!-\log N|\le1$. Hence $|M(N)-\log N|\le c+1$ for every integer $N\ge1$.
+
+If $t\ge2$ is real and $N=\lfloor t\rfloor$, then $M(t)=M(N)$ and $N\le t\le 2N$, so $|\log t-\log N|\le\log2$. If $y\ge2$ is an integer, then $y\le2(y-1)$, so $|\log y-\log(y-1)|\le\log 2$. Both claims hold with $C_0=c+1+\log2$.
+\end{proof}
+
+For integers $m\ge1$ and $y\ge2$ put
+\[
+T(m,y)=\sum_{q\ge y}\frac{\Lambda(q)}{q\log^2(mq)} .
+\]
+This sum governs both the outgoing mass of the chain and the size of its initial distribution. What matters in the next lemma is that the estimate is uniform in $m$ and $y$.
+
+\begin{lemma}\label{lem:tail}
+There is a constant $C_1>0$ such that for all integers $m\ge1$ and $y\ge2$ the series $T(m,y)$ converges and
+\[
+\Bigl|T(m,y)-\frac1{\log(my)}\Bigr|\le\frac{C_1}{\log^2(my)} .
+\]
+\end{lemma}
+
+\begin{proof}
+Let $K(t)=1/\log^2(mt)$ for $t\ge y$. Since $mt\ge2$, this function is positive, continuously differentiable and decreasing, with $K'(t)=-2/(t\log^3(mt))$, and it tends to $0$ at infinity. Let $S(t)=M(t)-M(y-1)=\sum_{y\le q\le t}\Lambda(q)/q$. Partial summation gives, for integers $n\ge y$,
+\begin{equation}\label{eq:abel}
+\sum_{y\le q\le n}\frac{\Lambda(q)}{q\log^2(mq)}=K(n)S(n)-\int_y^nK'(t)S(t)\,dt .
+\end{equation}
+By Lemma~\ref{lem:mertens} we may write $S(t)=\log(t/y)+E(t)$ with $|E(t)|\le2C_0$ for $t\ge y$. Since $0\le\log(t/y)\le\log(mt)$, we have
+\[
+0\le K(t)\log(t/y)\le\frac1{\log(mt)}\to0,
+\]
+and also $K(t)E(t)\to0$. So the boundary term in \eqref{eq:abel} tends to $0$ as $n\to\infty$.
+
+For the logarithmic part of the integral, integrate by parts. The boundary terms vanish, at $t=y$ because $\log(t/y)=0$ and at infinity by the previous display, so
+\[
+-\int_y^\infty K'(t)\log\frac ty\,dt=\int_y^\infty\frac{dt}{t\log^2(mt)}=\Bigl[-\frac1{\log(mt)}\Bigr]_y^\infty=\frac1{\log(my)} .
+\]
+For the remaining part,
+\[
+\int_y^\infty|K'(t)E(t)|\,dt\le2C_0\int_y^\infty(-K'(t))\,dt=2C_0K(y)=\frac{2C_0}{\log^2(my)} .
+\]
+Thus the right side of \eqref{eq:abel} converges as $n\to\infty$, and the claim holds with $C_1=2C_0$.
+\end{proof}
+
+\section{The chain}\label{sec:chain}
+
+Let $Y\ge2$ be an integer. For $m\ge1$ and $q\ge Y$ define the transition weight
+\[
+p(m,mq)=\frac{\log m}{\log^2(mq)}\cdot\frac{\Lambda(q)}q ,
+\]
+and set $p(m,n)=0$ if $n$ is not of the form $mq$ with $q\ge Y$. If $p(m,n)\neq0$, then $m$ is a proper divisor of $n$. The next lemma shows that, once the cutoff $Y$ is large enough, $p$ is sub-Markov on all sufficiently large states.
+
+\begin{lemma}\label{lem:rows}
+There is a constant $C_2>0$ such that for every integer $Y>e^{2C_2}$ there is an integer $x_1\ge Y$ with
+\[
+\sum_{n}p(m,n)\le1\qquad\text{for all integers }m\ge x_1.
+\]
+\end{lemma}
+
+\begin{proof}
+We show that $C_2=C_1$ and $x_1=Y$ are admissible. Let $Y>e^{2C_1}$, so that $Y\ge2$, and let $m\ge Y$. The sum equals $\log m\cdot T(m,Y)$. By Lemma~\ref{lem:tail}, and since $\log m=\log(mY)-\log Y$ and $0<\log m\le\log(mY)$, it is at most
+\[
+\frac{\log m}{\log(mY)}+\frac{C_1\log m}{\log^2(mY)}\le1-\frac{\log Y}{\log(mY)}+\frac{C_1}{\log m}.
+\]
+Since $Y\le m$, we have $\log(mY)\le2\log m$, and therefore
+\[
+\frac{C_1}{\log m}\le\frac{2C_1}{\log(mY)}<\frac{\log Y}{\log(mY)}.
+\]
+So the sum is at most $1$.
+\end{proof}
+
+We now turn to the initial distribution. Let $Y\ge2$ again be any integer. For an integer $x\ge3$ and $n\ge x$ define the entry weight
+\[
+b_x(n)=\frac1{n\log^2n}\Bigl(\sum_{\substack{q\mid n\\ q<Y}}\Lambda(q)+\sum_{\substack{q\mid n,\;q\ge Y\\ n/q<x}}\Lambda(q)\Bigr),
+\qquad B_x=\sum_{n\ge x}b_x(n).
+\]
+The first sum accounts for the excluded small jumps. The second accounts for jumps that would come from a state below $x$. The constant in the main theorem comes from the following estimate.
+
+\begin{lemma}\label{lem:norm}
+Let $Y\ge2$ be an integer. There are a constant $C>0$ and an integer $x_2\ge3$, depending only on $Y$, such that for all integers $x\ge x_2$ the series $B_x$ converges and $|B_x-1|\le C/\log x$.
+\end{lemma}
+
+\begin{proof}
+We show that $x_2=3$ is admissible. Let $x\ge3$, and note that $\log x\ge1$. Write $B_x=B'+B''$ according to the two sums in the definition of $b_x(n)$, and substitute $n=mq$ in each.
+
+\emph{The small divisors.} We have
+\[
+B'=\sum_{q<Y}\frac{\Lambda(q)}q\sum_{m\ge x/q}\frac1{m\log^2(mq)} .
+\]
+Fix $q$ and let $m_0=\lceil x/q\rceil$, so that $m_0\ge1$ and $m_0q\ge x$. The term $m=m_0$ of the inner sum is at most $1/\log^2x\le1/\log x$. Since $t\mapsto1/(t\log^2(qt))$ is decreasing for $t\ge m_0$, the other terms contribute at most
+\[
+\int_{m_0}^\infty\frac{dt}{t\log^2(qt)}=\frac1{\log(qm_0)}\le\frac1{\log x}.
+\]
+Hence $0\le B'\le 2S_Y/\log x$, where $S_Y=\sum_{q<Y}\Lambda(q)/q$.
+
+\emph{The first entries.} Here the pairs $(m,q)$ range over $1\le m<x$, $q\ge Y$ and $mq\ge x$. Setting $y_m=\max(Y,\lceil x/m\rceil)$, we get
+\[
+B''=\sum_{1\le m<x}\frac1m\,T(m,y_m).
+\]
+We claim that $x\le my_m\le xY$. The lower bound is clear. For the upper bound, $mY\le xY$ and $m\lceil x/m\rceil<x+m<2x\le xY$. Consequently
+\[
+0\le\frac1{\log x}-\frac1{\log(my_m)}=\frac{\log(my_m)-\log x}{\log x\,\log(my_m)}\le\frac{\log Y}{\log^2x}.
+\]
+Together with Lemma~\ref{lem:tail} this shows
+\[
+\Bigl|T(m,y_m)-\frac1{\log x}\Bigr|\le\frac{C_3}{\log^2x},\qquad C_3=C_1+\log Y,
+\]
+for all $1\le m<x$. Let $H=\sum_{1\le m<x}1/m$. Comparison with $\int dt/t$ gives $\log x\le H\le1+\log x$. Therefore
+\[
+|B''-1|\le\Bigl|\frac{H}{\log x}-1\Bigr|+\frac{C_3H}{\log^2x}\le\frac1{\log x}+\frac{C_3(1+\log x)}{\log^2x}\le\frac{1+2C_3}{\log x}.
+\]
+Adding the two parts proves the lemma with $C=2S_Y+1+2C_3$.
+\end{proof}
+
+\section{Visiting masses and proof of the theorem}\label{sec:hits}
+
+From now on we fix an integer $Y>e^{2C_2}$, with $C_2$ as in Lemma~\ref{lem:rows}; in particular $Y\ge2$. Let $x_1$ be the integer that Lemma~\ref{lem:rows} provides for this $Y$, and let $C$ and $x_2$ be as in Lemma~\ref{lem:norm}. Throughout this section $x$ is an integer with
+\begin{equation}\label{eq:large}
+x\ge\max(x_1,x_2)\qquad\text{and}\qquad\log x>C .
+\end{equation}
+Then $|B_x-1|<1$, so $B_x>0$. For $n\ge x$ define
+\[
+\mu(n)=\frac{b_x(n)}{B_x},\qquad v(n)=\frac1{B_x\,n\log n}.
+\]
+Thus $\mu$ is a probability distribution on the integers $n\ge x$. All states below are integers $\ge x$. Since jumps go to larger integers, the chain never leaves this set, and since $x\ge x_1$, the bound of Lemma~\ref{lem:rows} holds at every state. The next lemma is the identity for which the weights were designed: it says that $v$ satisfies the equation expected of visiting probabilities, obtained by conditioning on the last jump.
+
+\begin{lemma}\label{lem:rec}
+For every $n\ge x$,
+\[
+v(n)=\mu(n)+\sum_{m\ge x}v(m)\,p(m,n).
+\]
+\end{lemma}
+
+\begin{proof}
+A nonzero term of the sum has $n=mq$ with $q\ge Y$ and $n/q\ge x$, and then
+\[
+v(m)p(m,n)=\frac1{B_x\,m\log m}\cdot\frac{\log m}{\log^2n}\cdot\frac{\Lambda(q)}q=\frac{\Lambda(q)}{B_x\,n\log^2n}.
+\]
+The two sums in $b_x(n)$ run over the divisors $q$ of $n$ with $q<Y$, and over those with $q\ge Y$ and $n/q<x$. Together with the divisors satisfying $q\ge Y$ and $n/q\ge x$ these exhaust all divisors of $n$. So the right side of the claim equals
+\[
+\frac1{B_x\,n\log^2n}\sum_{q\mid n}\Lambda(q)=\frac{\log n}{B_x\,n\log^2n}=v(n). \qedhere
+\]
+\end{proof}
+
+Let $a_k(n)$ be the mass at $n$ after exactly $k$ jumps, that is,
+\[
+a_0=\mu,\qquad a_{k+1}(n)=\sum_{m\ge x}a_k(m)\,p(m,n).
+\]
+The next lemma identifies $v(n)$ with the total mass that ever arrives at $n$.
+
+\begin{lemma}\label{lem:arrival}
+For every $n\ge x$ we have $\sum_{k\ge0}a_k(n)=v(n)$.
+\end{lemma}
+
+\begin{proof}
+Let $V(n)=\sum_{k\ge0}a_k(n)\in[0,\infty]$. Summing the definition of $a_{k+1}$ over $k$ gives $V(n)=\mu(n)+\sum_{m\ge x}V(m)p(m,n)$, where only proper divisors $m$ of $n$ contribute. By Lemma~\ref{lem:rec} the function $v$ satisfies the same equation. Strong induction on $n$ now gives $V(n)=v(n)$, because the right side involves only values at smaller integers.
+\end{proof}
+
+Now let $A$ be any set of integers $n\ge x$. We follow the mass that has not yet met $A$. Let $s_k(n)$ be the mass at $n$ after $k$ jumps carried by paths that have avoided $A$ up to and including time $k$, and let $h_k$ be the mass that meets $A$ for the first time at time $k$. Explicitly, $s_0(n)=\mu(n)$ and $s_{k+1}(n)=\sum_{m\ge x}s_k(m)p(m,n)$ for $n\notin A$, while $s_k(n)=0$ for $n\in A$, and
+\[
+h_0=\sum_{n\in A}\mu(n),\qquad h_{k+1}=\sum_{n\in A}\sum_{m\ge x}s_k(m)\,p(m,n).
+\]
+The total first-hit mass cannot exceed the initial mass, for any set $A$.
+
+\begin{lemma}\label{lem:hits}
+We have $\sum_{k\ge0}h_k\le1$.
+\end{lemma}
+
+\begin{proof}
+Let $\sigma_k=\sum_{n\ge x}s_k(n)$. Splitting the states into $A$ and its complement gives $h_0+\sigma_0=\sum_{n\ge x}\mu(n)=1$. In the same way, using Lemma~\ref{lem:rows} for the states $m\ge x\ge x_1$,
+\[
+h_{k+1}+\sigma_{k+1}=\sum_{m\ge x}s_k(m)\sum_{n}p(m,n)\le\sigma_k .
+\]
+By induction $h_0+\dots+h_N+\sigma_N\le1$ for every $N$. Drop $\sigma_N\ge0$ and let $N\to\infty$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Let $C$, $x_1$ and $x_2$ be as fixed at the beginning of this section, and choose an integer $x_0\ge\max(x_1,x_2)$ with $\log x_0>C$. Let $x\ge x_0$ and let $A\subseteq[x,\infty)$ be primitive. Then $x$ satisfies \eqref{eq:large}, so the preceding results of this section apply to $x$ and $A$.
+
+We claim that every arrival in $A$ is a first arrival, that is,
+\begin{equation}\label{eq:first}
+h_k=\sum_{n\in A}a_k(n)\qquad(k\ge0).
+\end{equation}
+First, if no element of $A$ divides $n$, then $s_k(n)=a_k(n)$ for all $k$. This follows by induction on $k$. Indeed $n\notin A$, so the case $k=0$ is clear. For the step from $k$ to $k+1$, every $m$ with $p(m,n)\ne0$ divides $n$, so no element of $A$ divides $m$, and $s_k(m)=a_k(m)$ by the induction hypothesis.
+
+For $k=0$, \eqref{eq:first} is the definition of $h_0$. For the remaining cases, let $n\in A$ and $p(m,n)\neq0$, so that $m$ is a proper divisor of $n$. If some $a\in A$ divided $m$, then $a\mid n$, hence $a=n$ by primitivity, and $n=a\le m<n$, which is absurd. So no element of $A$ divides $m$, and $s_k(m)=a_k(m)$. Substituting this into the definition of $h_{k+1}$ yields $h_{k+1}=\sum_{n\in A}\sum_{m\ge x}a_k(m)p(m,n)=\sum_{n\in A}a_{k+1}(n)$, which proves \eqref{eq:first}.
+
+By Lemma~\ref{lem:arrival}, \eqref{eq:first} and Lemma~\ref{lem:hits},
+\[
+\sum_{n\in A}v(n)=\sum_{n\in A}\sum_{k\ge0}a_k(n)=\sum_{k\ge0}h_k\le1 .
+\]
+Since $1/(n\log n)=B_x\,v(n)$ for $n\ge x$, the series $\sum_{a\in A}1/(a\log a)$ converges, and by Lemma~\ref{lem:norm}
+\[
+\sum_{a\in A}\frac1{a\log a}=B_x\sum_{a\in A}v(a)\le B_x\le1+\frac C{\log x}. \qedhere
+\]
+\end{proof}
+
+\appendix
+\section{Formal statement and how this paper was made}
+This paper was written by a language model from a proof formalized in Lean~4, using \texttt{leanpaper}. Lean accepts the formal proof, which uses no axioms beyond Lean's standard ones (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}). That guarantees the formal statement below, not the wording of this paper. Two further language-model passes, one comparing the paper with the formal proof and one reading it alone, ended without objections to the mathematics. The formal statement of the main theorem is:
+\begin{Verbatim}[breaklines,breakanywhere,fontsize=\small]
+def PrimitiveSet (A : Set ℕ) : Prop :=
+  ∀ {{m n : ℕ}}, m ∈ A → n ∈ A → m ∣ n → m = n
+
+theorem mainTheorem :
+    ∃ C : ℝ, ∃ x₀ : ℕ,
+      ∀ {{x : ℕ}}, x₀ ≤ x →
+        ∀ {A : Set ℕ}, PrimitiveSet A → A ⊆ Set.Ici x →
+          Summable (A.indicator (fun m : ℕ => 1 / ((m : ℝ) * Real.log (m : ℝ)))) ∧
+            (∑' m : ℕ, A.indicator (fun k : ℕ => 1 / ((k : ℝ) * Real.log (k : ℝ))) m) ≤
+              1 + C / Real.log (x : ℝ)
+\end{Verbatim}
+
+\medskip\noindent The numbered results correspond to the following parts of the formal proof.
+\begin{center}\begin{tabular}{@{}lp{0.68\textwidth}@{}}\toprule
+Theorem~\ref{thm:main} & \texttt{PrimitiveSetsAboveX.mainTheorem} \\
+Lemma~\ref{lem:mertens} & \texttt{PrimitiveSetsAboveX.mertensEstimate} \\
+Lemma~\ref{lem:tail} & \texttt{PrimitiveSetsAboveX.tailEstimate} \\
+Lemma~\ref{lem:rows} & \texttt{PrimitiveSetsAboveX.subMarkovRowSumBound} \\
+Lemma~\ref{lem:norm} & \texttt{PrimitiveSetsAboveX.normalizationEstimate} \\
+Lemma~\ref{lem:rec} & \texttt{PrimitiveSetsAboveX.explicitFormula\_\allowbreak eq\_\allowbreak recurrence\_\allowbreak rhs} \\
+Lemma~\ref{lem:arrival} & \texttt{PrimitiveSetsAboveX.tsum\_\allowbreak arrivalMass\_\allowbreak eq\_\allowbreak ofReal\_\allowbreak visitProbability} \\
+Lemma~\ref{lem:hits} & \texttt{PrimitiveSetsAboveX.visitMass\_\allowbreak le\_\allowbreak of\_\allowbreak bounds} \\
+\bottomrule\end{tabular}\end{center}
+\end{document}

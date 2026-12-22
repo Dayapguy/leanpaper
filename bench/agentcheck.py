@@ -42,10 +42,29 @@ End your answer with one JSON object (escape backslashes): {"error": true|false,
 """
 WITH = {"paper": "", "lean": "", "paper+lean": ", and the Lean 4 development it was written from, which Lean has checked",
         "paper+agent": ", and a companion file for programs, which contains the Lean development it was written from (checked by Lean)"}
+WITH_SHORT = {**WITH, "paper+agent": ", and a companion file for programs, which says how each step relates to the Lean 4 proof it "
+                                     "was written from (checked by Lean)"}   # for long proofs, whose source is left out
 
 
 def unescape(parse):
     return lambda out: parse(out) or parse(re.sub(r'\\(?!["\\/])', r"\\\\", out))
+
+
+def parse_sheet(o):
+    r = lp.last_json(o, ("questions",))
+    ok = r and [q for q in r["questions"] if q.get("topic") in TOPICS and len(q.get("options", [])) == 4 and q.get("answer") in range(4)]
+    return ok if ok and len(ok) >= 5 else None
+
+
+def parse_answers(n):
+    def good(o):
+        r = lp.last_json(o, ("answers",))
+        return r["answers"] if r and len(r["answers"]) == n and all(x in range(4) for x in r["answers"]) else None
+    return good
+
+
+def questions_text(qs):
+    return "\nQUESTIONS:\n" + json.dumps([{"question": q["question"], "options": q["options"]} for q in qs], ensure_ascii=False, indent=1)
 
 
 def material(kind, d, sks, agent):
@@ -72,7 +91,7 @@ def load(name):
 
 
 def companion(d, sks):
-    return agentfile.build(d, sks, pp.ask, pp.DEFAULT_REFEREE, {"kind": "none"})
+    return agentfile.build(d, sks, pp.ask, pp.DEFAULT_REFEREE, {"kind": "none"}, statement=pp.signature_text(sks))
 
 
 def find(name, i, reader, plant):
@@ -101,18 +120,11 @@ def exam(name, reader):
     d, sks = load(name)
     both = material("paper+lean", d, sks, None)
 
-    def sheet(o):
-        r = lp.last_json(o, ("questions",))
-        ok = r and [q for q in r["questions"] if q.get("topic") in TOPICS and len(q.get("options", [])) == 4 and q.get("answer") in range(4)]
-        return ok if ok and len(ok) >= 5 else None
-    qs = pp.ask(EXAM + both, pp.DEFAULT_WRITER, f"write the exam for {name}", unescape(sheet))
+    qs = pp.ask(EXAM + both, pp.DEFAULT_WRITER, f"write the exam for {name}", unescape(parse_sheet))
     if qs is None:
         return {"name": name, "error": "no exam"}
 
-    def answers(o):
-        r = lp.last_json(o, ("answers",))
-        return r["answers"] if r and len(r["answers"]) == len(qs) and all(x in range(4) for x in r["answers"]) else None
-    text = "\nQUESTIONS:\n" + json.dumps([{"question": q["question"], "options": q["options"]} for q in qs], ensure_ascii=False, indent=1)
+    text, answers = questions_text(qs), parse_answers(len(qs))
     key = pp.ask(SIT + both + text, pp.DEFAULT_WRITER, f"check the exam for {name}", answers)
     if key is None:
         return {"name": name, "error": "no check"}

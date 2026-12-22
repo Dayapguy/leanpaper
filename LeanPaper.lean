@@ -344,8 +344,25 @@ def extractDecl (file : String) (inputCtx : Parser.InputContext) (env : Environm
 end LeanPaper
 
 open LeanPaper in
+/-- `lean --run LeanPaper.lean --trust Module Decl`: only what `Decl` rests on, read from the
+compiled project with every proof loaded (a file that begins with `module` does not see the
+proofs of what it imports, so elaborating it is not enough). -/
+def trustMain (mod decl : Name) : IO UInt32 := do
+  initSearchPath (← findSysroot)
+  unsafe enableInitializersExecution
+  let env ← importModules #[{ module := mod, importAll := true }] {} (trustLevel := 1024) (loadExts := true)
+  let name? := if env.contains decl then some decl else
+    env.constants.map₁.fold (fun acc n _ =>
+      if acc.isNone && isPrivateName n && privateToUserName n == decl then some n else acc) none
+  let some name := name? | IO.eprintln s!"{decl} is not in {mod}"; return 1
+  let (j, _) ← ((trustJson name).run'.toIO { fileName := "<trust>", fileMap := default } { env })
+  IO.println (Json.compress j)
+  return 0
+
+open LeanPaper in
 /-- `lean --run LeanPaper.lean File.lean Decl1 Decl2 ...`: one JSON line per declaration. -/
 def main (args : List String) : IO UInt32 := do
+  if let ["--trust", m, d] := args then return ← trustMain m.toName d.toName
   let (file, decls) ← match args with
     | f :: d :: ds => pure (f, d :: ds)
     | _ => throw (IO.userError "usage: lake env lean --run LeanPaper.lean <File.lean> <Decl.name> ...")

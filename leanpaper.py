@@ -96,6 +96,17 @@ def extract(project: Path, file: Path, decls: list, use_cache: bool = True, time
     return out
 
 
+def lean_trust(project: Path, module: str, decl: str) -> dict | None:
+    """What `decl` rests on, from the compiled project (None if it is not built)."""
+    p = subprocess.run(["lake", "env", "lean", "--run", str(EXTRACTOR), "--trust", module, decl], cwd=project,
+                       capture_output=True, text=True, encoding="utf-8", timeout=1800)
+    line = next((x for x in p.stdout.splitlines() if x.startswith("{")), None)
+    if line is None:
+        print(f"leanpaper: no dependency record from the compiled {module} (run `lake build`?): "
+              f"{(p.stderr + p.stdout).strip()[-400:]}", file=sys.stderr)
+    return json.loads(line) if line else None
+
+
 def packages(project: Path) -> list:
     """Name and exact revision of every package the project depends on."""
     f = project / "lake-manifest.json"

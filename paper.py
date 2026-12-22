@@ -42,7 +42,8 @@ import agentfile
 import leanpaper as lp
 
 HERE = Path(__file__).resolve().parent
-SOURCE_CAP = 300_000     # characters of Lean source and proof trees in a prompt
+TREE_CAP = 150_000       # proof trees are added to the Lean source while a prompt stays below this many characters
+SOURCE_CAP = 600_000     # no paper for more Lean source than this
 
 DEFAULT_WRITER = ('claude -p --model opus --strict-mcp-config --tools "" --setting-sources "" '
                   '--system-prompt "You are a mathematician who writes clear, well-organized research papers."')
@@ -126,6 +127,8 @@ PREAMBLE = r"""\documentclass[11pt]{article}
 \setmonofont{DejaVuSansMono.ttf}[Scale=0.76]
 \usepackage{microtype,enumitem,booktabs,fvextra,newunicodechar}
 \newunicodechar{ℓ}{\ensuremath{\ell}}
+\newunicodechar{∣}{\ensuremath{\mid}}
+\newunicodechar{∤}{\ensuremath{\nmid}}
 \usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 \newtheorem{theorem}{Theorem}[section]
 \newtheorem{lemma}[theorem]{Lemma}
@@ -192,16 +195,21 @@ def source_text(sks: list, about: str | None) -> str:
     """The Lean files and, as far as they fit, the proof trees with their goals."""
     out = [f"BACKGROUND: {about or 'none beyond the names and comments in the source'}",
            f"MAIN THEOREM: {sks[-1].data['decl']}", ""]
+    files = {sk.data.get("_source") or sk.src.decode("utf-8"): sk.data.get("file") for sk in reversed(sks)}
     for src in dict.fromkeys(sk.data.get("_source") or sk.src.decode("utf-8") for sk in sks):
-        out += ["LEAN SOURCE:", src, ""]
-    size = sum(map(len, out))
+        out += [f"LEAN SOURCE ({files[src]}):" if len(files) > 1 else "LEAN SOURCE:", src, ""]
+    size, left = sum(map(len, out)), 0
+    if size > SOURCE_CAP:
+        sys.exit(f"paper: {size} characters of Lean source are too many for one paper; name fewer declarations")
     for sk in reversed(sks):
         t = f"PROOF TREE of {sk.data['decl']} (steps with their claims; Lean expressions in ⟦⟧):\n{lp.skeleton_text(sk)}\n"
-        if size + len(t) > SOURCE_CAP:
-            print(f"paper: the proof tree of {sk.data['decl']} is left out of the prompt (too long)", file=sys.stderr)
+        if size + len(t) > TREE_CAP:
+            left += 1
             continue
         size += len(t)
         out.append(t)
+    if left:
+        print(f"paper: long proof: {left} of {len(sks)} proof trees are left out of the prompt, the source is complete", file=sys.stderr)
     return "\n".join(out)
 
 
@@ -283,7 +291,7 @@ def assemble(d: dict, sks: list, left: int | None) -> str:
         warning = "\\begin{center}\\fbox{\\parbox{0.9\\textwidth}{\\textbf{Warning.} " + warning + "}}\\end{center}\n"
     check = ("The paper was not refereed." if left is None else
              "Two further language-model passes, one comparing the paper with the formal proof and one reading it alone, "
-             + ("ended without objections." if left == 0 else
+             + ("ended without objections to the mathematics." if left == 0 else
                 f"ended with {left} unresolved objection{'s' if left > 1 else ''}, listed in the accompanying review file."))
     rows = []
     labels = set(re.findall(r"\\label\{([^}]*)\}", d["body"]))
@@ -305,7 +313,7 @@ def assemble(d: dict, sks: list, left: int | None) -> str:
             "\\appendix\n\\section{Formal statement and how this paper was made}\n"
             "This paper was written by a language model from a proof formalized in Lean~4, using \\texttt{leanpaper}. "
             f"{status} {check} The formal statement of the main theorem is:\n"
-            f"\\begin{{Verbatim}}[breaklines,breakanywhere,fontsize=\\small]\n{signature_text(sks[-1])}\n\\end{{Verbatim}}\n{table}"
+            f"\\begin{{Verbatim}}[breaklines,breakanywhere,fontsize=\\small]\n{signature_text(sks)}\n\\end{{Verbatim}}\n{table}"
             "\\end{document}\n")
 
 
@@ -314,9 +322,9 @@ DEFINITION = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputa
                         r"(?:def|abbrev|structure|inductive|class|notation|infixl?|infixr|instance)\b\s*([\w.'₀-₉]*)")
 
 
-def definitions_text(sk, statement: str) -> str:
-    """The definitions of the file that the statement uses, directly or through one another."""
-    src = COMMENT.sub("", sk.src.decode("utf-8", "replace"))
+def definitions_text(sks: list, statement: str) -> str:
+    """The definitions of the files that the statement uses, directly or through one another."""
+    src = "\n".join(COMMENT.sub("", s.decode("utf-8", "replace")) for s in dict.fromkeys(sk.src for sk in sks))
     blocks = []
     for b in re.split(r"\n(?=[^\s)\]}|:])", src):   # a command starts at the left margin
         m = DEFINITION.match(b)
@@ -334,19 +342,20 @@ def definitions_text(sk, statement: str) -> str:
 
 def printable(s: str) -> str:
     """Lean text with the characters the monospaced font lacks replaced by plain ones."""
-    s = s.replace("\U0001d4c1", "ℓ")
+    s = s.replace("\U0001d4c1", "ℓ").replace("⦃", "{{").replace("⦄", "}}")   # {{x}} is Lean's own ASCII form
     return "".join(unicodedata.normalize("NFKC", c) if ord(c) > 0xFFFF else c for c in s)
 
 
-def signature_text(sk) -> str:
-    """The statement as written in the source, without its proof and comments."""
+def signature_text(sks: list) -> str:
+    """The statement as written in the source, without its proof and comments, after the definitions it uses."""
+    sk = sks[-1]
     d = sk.data
     code = sk.src[d["start"]:d["end"]].decode("utf-8", "replace")
     steps = d.get("steps") or []
     if steps:
         code = sk.src[d["start"]:steps[0]["start"]].decode("utf-8", "replace")
     code = re.sub(r":=\s*(?:by\s*)?$", "", COMMENT.sub("", code).strip()).strip()
-    return printable(definitions_text(sk, code) + code).replace("\\end{Verbatim}", "")
+    return printable(definitions_text(sks, code) + code).replace("\\end{Verbatim}", "")
 
 # ----------------------------------------------------------------- LaTeX
 
@@ -430,19 +439,73 @@ def write_paper(sks: list, tex: Path, about: str | None = None, writer: str = DE
             "kind": "two language models, one comparing with Lean, one reading the paper alone" if rounds else "none",
             "objections_per_round": [len(h) for h in history], "unresolved": n,
             "open": [{k: i.get(k) for k in ("kind", "where", "problem")} for i in left or []]},
-            tex.read_text(encoding="utf-8"))
+            tex.read_text(encoding="utf-8"), signature_text(sks))
         tex.with_suffix(".agent.json").write_text(agentfile.dump(companion), encoding="utf-8", newline="\n")
     return {"paper": d, "history": history, "left": n, "latex": final, "agent": companion}
+
+
+def module_name(project: Path, f: Path) -> str:
+    return ".".join(f.resolve().relative_to(project).with_suffix("").parts)
+
+
+def collect(project: Path, decl: str, file: Path, jobs: int = 2) -> list:
+    """`decl` and every theorem of the project below it, in dependency order, `decl` last."""
+    t = lp.lean_trust(project, module_name(project, file), decl)
+    main_data = lp.extract(project, file, [decl]).get(decl, {"error": "not extracted"})
+    if "error" in main_data:
+        sys.exit(f"paper: {decl}: {main_data['error']}")
+    main_data["trust"] = t or main_data.get("trust")
+    known = {d["name"]: d for d in agentfile.declarations(main_data)}
+
+    def path(d):
+        f = file if not d["module"] else project / (d["module"].replace(".", "/") + ".lean")
+        return f if f.exists() else None   # None: from a package outside the project
+    order, seen = [], set()
+
+    def visit(n):
+        if n in seen:
+            return
+        seen.add(n)
+        for u in known[n]["uses"]:
+            if u in known:
+                visit(u)
+        order.append(n)
+    visit(main_data["decl"] if main_data["decl"] in known else next(iter(known), decl))
+    by_file: dict = {}
+    for n in order[:-1]:
+        f = path(known[n])
+        if f and known[n]["kind"] == "theorem":
+            by_file.setdefault(f, []).append(n)
+    with cf.ThreadPoolExecutor(jobs) as ex:
+        got = list(ex.map(lambda x: (x[0], lp.extract(project, x[0], x[1])), by_file.items()))
+    data = {n: (f, d) for f, ds in got for n, d in ds.items()}
+    out = []
+    for n in order[:-1]:
+        if n in data:
+            f, d = data[n]
+            if "error" in d:
+                print(f"paper: {n} is left out: {d['error']}", file=sys.stderr)
+                continue
+            d["trust"] = None   # read off the file alone; the record of the main theorem covers it
+            out.append((f, d))
+    out.append((file, main_data))
+    print(f"paper: {decl} uses {len(out) - 1} theorems of the project, in {len({f for f, _ in out})} files", file=sys.stderr)
+    pk = lp.packages(project)
+    for f, d in out:
+        d["_source"], d["_packages"] = f.read_bytes().decode("utf-8"), pk
+    return [lp.Skeleton(d, f.read_bytes()) for f, d in out]
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("project", type=Path, nargs="?", help="Lean project root (has lakefile)")
-    ap.add_argument("decls", nargs="*", help="declarations, the main theorem last")
+    ap.add_argument("decls", nargs="*", help="the main theorem alone (its lemmas are found automatically), or the declarations to use, main theorem last")
     ap.add_argument("--from-json", type=Path, help="proofs saved earlier with leanpaper.py --json")
     ap.add_argument("--file", type=Path, help="file declaring them (default: search the project)")
     ap.add_argument("--out", type=Path, help="PDF output (default paper.pdf next to the input); .tex goes next to it")
     ap.add_argument("--about", help="background the introduction may use (where the problem comes from, ...)")
+    ap.add_argument("--save-json", type=Path, help="save the extracted proofs here for --from-json and stop (no LLM)")
+    ap.add_argument("--jobs", type=int, default=2, help="Lean files elaborated at the same time")
     ap.add_argument("--rounds", type=int, default=2, help="rounds of refereeing and revision (0: none)")
     ap.add_argument("--no-agent", action="store_true", help="do not write the companion file for programs (one LLM call)")
     ap.add_argument("--writer-cmd", default=os.environ.get("LEANPAPER_WRITER_LLM", DEFAULT_WRITER))
@@ -460,7 +523,10 @@ def main(argv=None) -> int:
         if not a.project or not a.decls:
             ap.error("give PROJECT and at least one DECL, or --from-json")
         base = a.project.resolve()
-        for d in a.decls:
+        if len(a.decls) == 1:
+            f = (a.file if a.file.is_absolute() else base / a.file) if a.file else lp.find_file(base, a.decls[0])
+            sks = collect(base, a.decls[0], f, a.jobs)
+        for d in a.decls if len(a.decls) > 1 else []:
             f = (a.file if a.file.is_absolute() else base / a.file) if a.file else lp.find_file(base, d)
             data = lp.extract(base, f, [d]).get(d, {"error": "not extracted"})
             if "error" in data:
@@ -469,6 +535,11 @@ def main(argv=None) -> int:
             sks.append(lp.Skeleton(data, f.read_bytes()))
     if not sks:
         sys.exit("paper: no declarations")
+    if a.save_json:
+        a.save_json.write_text(json.dumps([{**sk.data, "_source": sk.src.decode("utf-8")} for sk in sks], ensure_ascii=False),
+                               encoding="utf-8")
+        print(f"paper: saved {len(sks)} proofs in {a.save_json}", file=sys.stderr)
+        return 0
     tex = (a.out or base / "paper.pdf").with_suffix(".tex").resolve()
     r = write_paper(sks, tex, a.about, a.writer_cmd, a.referee_cmd, a.rounds, not a.no_agent)
     if r is None:
