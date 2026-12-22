@@ -33,7 +33,7 @@ header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 .step:hover { background: #f3ead6; }
 .step.active { background: var(--hl); }
 .routine { color: #555; }
-body.hide-routine .routine { display:none; }
+body.hide-routine .routine:not(.keep):not(.cov) { display:none; }
 .qed { text-align: right; margin: 0; }
 code { font: 0.86em ui-monospace, Consolas, monospace; background:#f1eee6; padding: 0 3px; border-radius: 3px; }
 .badge { font: 11px system-ui, sans-serif; margin-left: 4px; padding: 0 5px; border-radius: 8px; background:#eee; color:#444; vertical-align: 1px; }

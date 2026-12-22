@@ -25,7 +25,36 @@ More pages: the generated Goedel-Prover-V3 pages and their skeleton JSON are in 
 are CC-BY-SA-4.0 too). The PutnamBench solution files have no license, so their pages are not
 redistributed: rebuild them with `bench/setup.sh` and `bench/runall.sh`.
 
-## How it works
+## A real paper instead of a translation: `paper.py`
+
+```
+python paper.py PROJECT Lemma.a Lemma.b Main.theorem --out paper.pdf
+python paper.py --from-json proofs.json --about "Putnam 1963, Problem A2" --out paper.pdf
+```
+
+The page described below follows Lean step by step. `paper.py` writes one LaTeX paper (and PDF)
+for the whole development, the last declaration being the main theorem: abstract, main result,
+idea of the proof, then the argument at the level of detail a mathematician would choose. Most
+Lean lemmas disappear into the text, and automation (`nlinarith`, `decide`) is replaced by a
+reason a person can check. It does not need the step-by-step wording, so it takes 3 LLM calls when
+the referees have no objection, up to 9 with two revisions (writer: Opus, referees: Sonnet;
+`--writer-cmd`, `--referee-cmd`).
+
+Two referees read each version, one with the Lean proof and one with only the paper; the writer
+revises at most `--rounds` times. The reports are in `paper.review.md`. An appendix written by the
+script has the formal statement, the definitions it uses, and the Lean name of each lemma. Lean
+checks the formal proof, **not the paper**. The PDF needs [tectonic](https://tectonic-typesetting.github.io)
+(on PATH or in `.tools/tectonic/`) or latexmk with XeLaTeX; without them only the `.tex` is written.
+
+Results (2026-12-21) on the 15 test files below (`bench/papers.sh`): 15 papers of 1 to 4 pages, all
+compile, 13 without objections to the first version, 2 revised (B1, B3), none left unresolved. The
+algebra of the longest (A73, a sum of three square roots) was re-derived by the writer, since Lean
+only says `nlinarith` and `field_simp`; every formula was confirmed separately in exact arithmetic.
+Referee test (`bench/papercheck.py`): an LLM planted one subtle error in each of 12 papers (false
+statement, wrong computation, invalid reason); the cold reader caught 12, the comparison with
+Lean 11. No mathematician has rated the papers yet.
+
+## How the step-by-step page works
 
 1. **Extraction** (`LeanPaper.lean`, run with `lake env lean --run` inside the
    target project, so it uses that project's Lean version). It re-elaborates the

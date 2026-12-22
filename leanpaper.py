@@ -1837,8 +1837,9 @@ def render_theorem(sk: Skeleton, statement: str | None, idx: int, steps_js: dict
 
     parts = []
 
-    def item_html(it: Item) -> str:
-        cls = ["step"] + (["routine"] if it.routine else []) + [f"flag-{f}" for f in it.flags]
+    def item_html(it: Item, keep: bool = False) -> str:
+        # `keep`: shown even with routine steps hidden, else the proof would look empty
+        cls = ["step"] + (["routine"] if it.routine else []) + (["keep"] if it.routine and (keep or it.sub) else []) + [f"flag-{f}" for f in it.flags]
         sid = f"{tid}-{it.id}"
         if it.step:
             st = it.step
@@ -1883,7 +1884,8 @@ def render_theorem(sk: Skeleton, statement: str | None, idx: int, steps_js: dict
                 lab += (f'<span class="badge b-fixed" title="{html.escape(FLAG_NOTE["fixed"] + ". It objected: " + " / ".join(sec.repaired) + ". Earlier wording: " + (sec.before_repair or ""))}">fixed</span> ')
 
             head = f'<p class="sechead" data-sec="{tid}-{sec.id}">{lab}{prose_html(sec)}</p>'
-        body = "".join(item_html(it) for it in sec.items)
+        only_routine = all(it.routine for it in sec.items)
+        body = "".join(item_html(it, only_routine) for it in sec.items)
         if sec is sk.root:
             return f'<div class="proofbody">{head}<div class="para">{body}</div></div>'
         return f'<div class="subproof">{head}<div class="para">{body}</div></div>'
@@ -1999,7 +2001,7 @@ header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 .step:hover { background: #f3ead6; }
 .step.active { background: var(--hl); }
 .routine { color: #555; }
-body.hide-routine .routine { display:none; }
+body.hide-routine .routine:not(.keep):not(.cov) { display:none; }
 .qed { text-align: right; margin: 0; }
 code { font: 0.86em ui-monospace, Consolas, monospace; background:#f1eee6; padding: 0 3px; border-radius: 3px; }
 .badge { font: 11px system-ui, sans-serif; margin-left: 4px; padding: 0 5px; border-radius: 8px; background:#eee; color:#444; vertical-align: 1px; }
