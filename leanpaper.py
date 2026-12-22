@@ -95,6 +95,15 @@ def extract(project: Path, file: Path, decls: list, use_cache: bool = True, time
                 (cdir / f"{base}-{hashlib.sha256(match.encode()).hexdigest()[:8]}.json").write_text(l, encoding="utf-8")
     return out
 
+
+def packages(project: Path) -> list:
+    """Name and exact revision of every package the project depends on."""
+    f = project / "lake-manifest.json"
+    if not f.exists():
+        return []
+    return [{k: p.get(k) for k in ("name", "url", "rev", "inputRev")}
+            for p in json.loads(f.read_text(encoding="utf-8")).get("packages", [])]
+
 # ------------------------------------------------------------------ skeleton
 
 # Steps that only arrange other steps: their children take their place.
@@ -2232,7 +2241,7 @@ def main(argv=None) -> int:
             if "error" in data:
                 print(f"leanpaper: {d}: {data['error']}", file=sys.stderr)
                 continue
-            raw.append({**data, "_source": f.read_bytes().decode("utf-8")})
+            raw.append({**data, "_source": f.read_bytes().decode("utf-8"), "_packages": packages(project)})
             sks.append((d, Skeleton(data, f.read_bytes())))
     audit = None
     if a.audit_json:

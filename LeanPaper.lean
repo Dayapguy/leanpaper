@@ -11,7 +11,9 @@ Re-elaborates `File.lean` inside the current project (run it through
 * the proof as a tree of tactic steps, each with its source range (byte
   offsets), the goals before and after it (hypotheses and target, pretty
   printed), and the library constants its syntax names (with their types and
-  docstrings).
+  docstrings);
+* what the proof rests on: every axiom, and every declaration outside the
+  standard libraries that it uses.
 
 It makes no judgement about the proof; `leanpaper.py` builds the prose.
 -/
@@ -234,6 +236,59 @@ namespace LeanPaper
 def errJson (decl : Name) (msg : String) : Json :=
   Json.mkObj [("decl", toString decl), ("error", msg)]
 
+/-- Libraries whose declarations are not listed one by one in `trust`; their axioms still count. -/
+def libraryRoots : List Name :=
+  [`Init, `Std, `Lean, `Lake, `Mathlib, `Batteries, `Aesop, `Qq, `ProofWidgets, `Plausible, `ImportGraph,
+   `LeanSearchClient, `Cli]
+
+/-- Constants a declaration mentions in its statement, its value or its constructors. -/
+def directUses (ci : ConstantInfo) : Array Name :=
+  let v := match ci.value? (allowOpaque := true) with
+    | some v => v.getUsedConstants
+    | none => #[]
+  let c := match ci with
+    | .inductInfo i => i.ctors.toArray
+    | .ctorInfo i => #[i.induct]
+    | .recInfo i => i.all.toArray
+    | _ => #[]
+  ci.type.getUsedConstants ++ v ++ c
+
+/-- What the proof of `declName` rests on, read off the checked environment and so independent
+of which declarations were asked for: all axioms (`sorryAx` if anything below it is unproved),
+and every declaration outside the standard libraries that it uses, directly or not. -/
+def trustJson (declName : Name) : MetaM Json := do
+  let env ← getEnv
+  let axioms ← collectAxioms declName
+  let modOf (n : Name) : Option Name := (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
+  let isLocal (n : Name) : Bool := match modOf n with
+    | some m => !libraryRoots.contains m.getRoot
+    | none => true
+  let mut seen : NameSet := NameSet.empty.insert declName
+  let mut todo := #[declName]
+  let mut out : Array Json := #[]
+  while !todo.isEmpty do
+    let n := todo.back!
+    todo := todo.pop
+    let some ci := env.find? n | continue
+    let used := directUses ci
+    let mut uses : Array Name := #[]
+    for u in used do
+      if u != n && isLocal u && env.contains u && !uses.contains u then
+        uses := uses.push u
+        unless seen.contains u do
+          seen := seen.insert u
+          todo := todo.push u
+    let range ← findDeclarationRanges? n
+    let kind := match ci with
+      | .thmInfo _ => "theorem" | .axiomInfo _ => "axiom" | .defnInfo _ => "def" | .opaqueInfo _ => "opaque"
+      | .inductInfo _ => "inductive" | .ctorInfo _ => "constructor" | .recInfo _ => "recursor" | .quotInfo _ => "quot"
+    let sig ← if range.isSome then (try pure (toString (← PrettyPrinter.ppSignature n).fmt) catch _ => pure "") else pure ""
+    out := out.push <| Json.mkObj [("id", toString n), ("name", toString (privateToUserName n)), ("kind", kind),
+      ("module", ((modOf n).map toString).getD ""), ("signature", sig),
+      ("line", toJson (range.map (·.range.pos.line))), ("endLine", toJson (range.map (·.range.endPos.line))),
+      ("sorry", used.contains ``sorryAx), ("uses", toJson (uses.map toString))]
+  return Json.mkObj [("lean", Lean.versionString), ("axioms", toJson (axioms.map toString)), ("decls", Json.arr out)]
+
 /-- The JSON record for one declaration of the processed file. -/
 def extractDecl (file : String) (inputCtx : Parser.InputContext) (env : Environment)
     (trees : Array InfoTree) (errors : Json) (declName : Name) : IO Json := do
@@ -279,8 +334,9 @@ def extractDecl (file : String) (inputCtx : Parser.InputContext) (env : Environm
         let j ← c.runMetaM {} (try unusedStatementHyps fin ti catch _ => pure (Json.arr #[]))
         pure (j, "tactic")
       | none => pure (Json.arr #[], "none")
+  let trust ← ctx.runMetaM {} (try trustJson declName catch _ => pure Json.null)
   return Json.mkObj [
-    ("decl", toString (privateToUserName declName)), ("file", file), ("signature", sig), ("doc", doc.getD ""),
+    ("trust", trust), ("decl", toString (privateToUserName declName)), ("file", file), ("signature", sig), ("doc", doc.getD ""),
     ("start", (cmdStx.getPos? true).get!.byteIdx), ("end", (cmdStx.getTailPos? true).get!.byteIdx),
     ("steps", Json.arr steps), ("consts", Json.arr cj), ("unusedHyps", unusedHyps), ("unusedHypsFrom", how),
     ("errors", errors)]

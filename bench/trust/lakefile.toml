@@ -1,0 +1,5 @@
+name = "trust"
+defaultTargets = ["Lib"]
+
+[[lean_lib]]
+name = "Lib"

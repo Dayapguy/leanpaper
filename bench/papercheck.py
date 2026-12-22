@@ -65,7 +65,7 @@ def run(job):
     path, about = spec(name)
     sks = [lp.Skeleton(d, d["_source"].encode("utf-8")) for d in json.loads(path.read_text(encoding="utf-8"))]
     with tempfile.TemporaryDirectory() as t:
-        r = pp.write_paper(sks, Path(t) / "p.tex", about)
+        r = pp.write_paper(sks, Path(t) / "p.tex", about, agent=False)
     d = r["paper"]
     plant = pp.ask(PLANT % KINDS[kind] + d["body"], pp.DEFAULT_WRITER, f"plant a {kind} error in {name}", parse_plant(d["body"]))
     if plant is None:

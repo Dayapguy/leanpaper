@@ -18,7 +18,11 @@ choose. The last declaration given is the main theorem; the others are its lemma
 
 An appendix added by this script, not by the LLM, has the Lean statement of the main theorem
 and the Lean name behind each numbered result. Objections left at the end are written to
-OUT.review.md, and the paper says how many there are.
+OUT.review.md, and the paper says how many there are. The appendix also says which axioms the
+proof rests on; a proof with a gap anywhere below it is announced at the top of the paper.
+
+OUT.agent.json is the same result for programs (see agentfile.py): statements, the Lean text
+behind each step, axioms, versions, and which steps Lean never saw.
 """
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
+import agentfile
 import leanpaper as lp
 
 HERE = Path(__file__).resolve().parent
@@ -158,7 +163,7 @@ def ask(prompt: str, cmd: str, what: str, good, timeout: int = 1500):
             cache.parent.mkdir(exist_ok=True)
             cache.write_text(p.stdout, encoding="utf-8", newline="")
             return r
-        err = f"exit {p.returncode}: {(p.stderr or p.stdout)[-400:]}"
+        err = f"exit {p.returncode}: {(p.stdout.strip() + ' ' + p.stderr.strip())[-600:]}"
     print(f"paper: the LLM call failed ({what}): {err}", file=sys.stderr)
     return None
 
@@ -245,15 +250,37 @@ def body_problems(d: dict) -> list:
     return [{"kind": "latex", "where": "", "problem": p, "must_fix": True} for p in out]
 
 
+def tt(names: list) -> str:
+    return ", ".join("\\texttt{" + tex_escape(printable(n)) + "}" for n in names)
+
+
+def trust_text(sks: list) -> tuple:
+    """What Lean guarantees, for the appendix, and a warning for the top of the paper ('' if none is due)."""
+    t = agentfile.trust(sks[-1].data)
+    scope = " That guarantees the formal statement below, not the wording of this paper."
+    if t["status"] == "unknown" and any("sorry" in x.flags for sk in sks for x in sk.all_items):
+        t["status"] = "incomplete"
+    if t["status"] == "incomplete":
+        gap = f" The unproved part is in {tt(t['unproved'])}." if t["unproved"] else ""
+        return ("The formal proof is \\emph{incomplete}: it, or a result it uses, has a gap that Lean did not check." + gap,
+                "The formal proof behind this paper is incomplete, so the main theorem is not established." + gap)
+    if t["status"] == "assumptions":
+        extra = [a for a in t["extra_axioms"] if not agentfile.COMPILED.search(a)]
+        return (f"Lean accepts the formal proof, but only under additional axioms, which are assumed and not proved: {tt(extra)}."
+                + scope, f"The main theorem is proved only under additional assumptions, stated as axioms in Lean: {tt(extra)}.")
+    if t["status"] == "compiled":
+        return ("Lean accepts the formal proof, trusting compiled code for some computations." + scope, "")
+    if t["status"] == "unknown":
+        return ("Lean reported no error in the file of the formal proof. The axioms it rests on were not recorded, so a gap in "
+                "a result it uses would not show here.", "")
+    used = f"uses no axioms beyond Lean's standard ones ({tt(t['axioms'])})" if t["axioms"] else "uses no axioms"
+    return f"Lean accepts the formal proof, which {used}." + scope, ""
+
+
 def assemble(d: dict, sks: list, left: int | None) -> str:
-    main = sks[-1].data
-    bad = [k for sk in sks for k in ("sorry", "native_decide")
-           if any(k in x.flags for x in sk.all_items)]
-    if main.get("errors") or "sorry" in bad:
-        status = "The formal proof is \\emph{incomplete}: Lean reported errors or a gap in it."
-    else:
-        status = ("Lean accepts the formal proof" + (", trusting compiled code for some computations" if bad else "")
-                  + ". That guarantees the formal statement below, not the wording of this paper.")
+    status, warning = trust_text(sks)
+    if warning:
+        warning = "\\begin{center}\\fbox{\\parbox{0.9\\textwidth}{\\textbf{Warning.} " + warning + "}}\\end{center}\n"
     check = ("The paper was not refereed." if left is None else
              "Two further language-model passes, one comparing the paper with the formal proof and one reading it alone, "
              + ("ended without objections." if left == 0 else
@@ -273,7 +300,7 @@ def assemble(d: dict, sks: list, left: int | None) -> str:
     table = ("\n\\medskip\\noindent The numbered results correspond to the following parts of the formal proof.\n"
              "\\begin{center}\\begin{tabular}{@{}lp{0.68\\textwidth}@{}}\\toprule\n" + "\n".join(rows)
              + "\n\\bottomrule\\end{tabular}\\end{center}\n") if len(rows) > 1 else ""
-    return (PREAMBLE + f"\\begin{{document}}\n\\begin{{center}}{{\\LARGE {d['title']}\\par}}\\end{{center}}\n\\bigskip\n"
+    return (PREAMBLE + f"\\begin{{document}}\n\\begin{{center}}{{\\LARGE {d['title']}\\par}}\\end{{center}}\n\\bigskip\n{warning}"
             f"\\begin{{abstract}}\n{d['abstract']}\n\\end{{abstract}}\n\n{d['body']}\n\n"
             "\\appendix\n\\section{Formal statement and how this paper was made}\n"
             "This paper was written by a language model from a proof formalized in Lean~4, using \\texttt{leanpaper}. "
@@ -365,7 +392,7 @@ def compile_tex(tex: Path) -> list | None:
 
 
 def write_paper(sks: list, tex: Path, about: str | None = None, writer: str = DEFAULT_WRITER,
-                ref_cmd: str = DEFAULT_REFEREE, rounds: int = 2) -> dict | None:
+                ref_cmd: str = DEFAULT_REFEREE, rounds: int = 2, agent: bool = True) -> dict | None:
     source = source_text(sks, about)
     d = ask(WRITE_RULES + "\n\n" + FORMAT + "\n\n" + source, writer, "write the paper", parse_paper)
     if d is None:
@@ -397,7 +424,15 @@ def write_paper(sks: list, tex: Path, about: str | None = None, writer: str = DE
         report += [f"- **{i.get('kind')}**{'' if i.get('must_fix') else ' (style)'}, {i.get('by', 'LaTeX')}: {i['problem']}"
                    + (f" At: \"{i['where']}\"" if i.get("where") else "") for i in issues] + [""]
     tex.with_suffix(".review.md").write_text("\n".join(report), encoding="utf-8", newline="\n")
-    return {"paper": d, "history": history, "left": n, "latex": final}
+    companion = None
+    if agent:
+        companion = agentfile.build(d, sks, ask, ref_cmd, {
+            "kind": "two language models, one comparing with Lean, one reading the paper alone" if rounds else "none",
+            "objections_per_round": [len(h) for h in history], "unresolved": n,
+            "open": [{k: i.get(k) for k in ("kind", "where", "problem")} for i in left or []]},
+            tex.read_text(encoding="utf-8"))
+        tex.with_suffix(".agent.json").write_text(agentfile.dump(companion), encoding="utf-8", newline="\n")
+    return {"paper": d, "history": history, "left": n, "latex": final, "agent": companion}
 
 
 def main(argv=None) -> int:
@@ -409,6 +444,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, help="PDF output (default paper.pdf next to the input); .tex goes next to it")
     ap.add_argument("--about", help="background the introduction may use (where the problem comes from, ...)")
     ap.add_argument("--rounds", type=int, default=2, help="rounds of refereeing and revision (0: none)")
+    ap.add_argument("--no-agent", action="store_true", help="do not write the companion file for programs (one LLM call)")
     ap.add_argument("--writer-cmd", default=os.environ.get("LEANPAPER_WRITER_LLM", DEFAULT_WRITER))
     ap.add_argument("--referee-cmd", default=os.environ.get("LEANPAPER_REVIEW_LLM", DEFAULT_REFEREE))
     a = ap.parse_args(argv)
@@ -429,15 +465,23 @@ def main(argv=None) -> int:
             data = lp.extract(base, f, [d]).get(d, {"error": "not extracted"})
             if "error" in data:
                 sys.exit(f"paper: {d}: {data['error']}")
+            data["_packages"] = lp.packages(base)
             sks.append(lp.Skeleton(data, f.read_bytes()))
     if not sks:
         sys.exit("paper: no declarations")
     tex = (a.out or base / "paper.pdf").with_suffix(".tex").resolve()
-    r = write_paper(sks, tex, a.about, a.writer_cmd, a.referee_cmd, a.rounds)
+    r = write_paper(sks, tex, a.about, a.writer_cmd, a.referee_cmd, a.rounds, not a.no_agent)
     if r is None:
         return 2
     counts = " -> ".join(str(len(h)) for h in r["history"])
     print(f"paper: objections per round {counts or 'none asked'}; unresolved: {r['left']}", file=sys.stderr)
+    trusted = agentfile.trust(sks[-1].data)
+    print(f"paper: formal proof: {trusted['status']}; axioms: {trusted['axioms']}", file=sys.stderr)
+    if r["agent"]:
+        steps = r["agent"]["steps"] or []
+        print("paper: steps: " + ", ".join(f"{sum(s['basis'] == b for s in steps)} {t}" for b, t in (
+            ("lean", "stated in Lean"), ("writer", "by the writer"), ("cited", "cited")))
+            + f"; links dropped: {r['agent']['steps_dropped']}", file=sys.stderr)
     if r["latex"] is None:
         print(f"paper: wrote {tex}; no LaTeX found (install tectonic, or set LEANPAPER_TEX) so no PDF", file=sys.stderr)
     elif not tex.with_suffix(".pdf").exists() or any("LaTeX error" in i["problem"] for i in r["latex"]):

@@ -36,8 +36,8 @@ The page described below follows Lean step by step. `paper.py` writes one LaTeX 
 for the whole development, the last declaration being the main theorem: abstract, main result,
 idea of the proof, then the argument at the level of detail a mathematician would choose. Most
 Lean lemmas disappear into the text, and automation (`nlinarith`, `decide`) is replaced by a
-reason a person can check. It does not need the step-by-step wording, so it takes 3 LLM calls when
-the referees have no objection, up to 9 with two revisions (writer: Opus, referees: Sonnet;
+reason a person can check. It does not need the step-by-step wording, so it takes 4 LLM calls when
+the referees have no objection, up to 10 with two revisions (writer: Opus, referees: Sonnet;
 `--writer-cmd`, `--referee-cmd`).
 
 Two referees read each version, one with the Lean proof and one with only the paper; the writer
@@ -53,6 +53,44 @@ only says `nlinarith` and `field_simp`; every formula was confirmed separately i
 Referee test (`bench/papercheck.py`): an LLM planted one subtle error in each of 12 papers (false
 statement, wrong computation, invalid reason); the cold reader caught 12, the comparison with
 Lean 11. No mathematician has rated the papers yet.
+
+### Is the formal proof complete?
+
+The appendix names the axioms the main theorem rests on, read off Lean's checked environment. If
+anything below it is unproved (`sorry`), in whichever file, or if it needs an axiom of its own, a
+warning opens the paper and names the culprit. `python bench/trustcheck.py` tries nine cases
+(a gap in a helper, two levels down, in a private lemma, in another file, in a definition, an extra
+axiom, `native_decide`, two sound proofs): all nine are reported correctly. There is no independent
+kernel replay; use leanaudit for that. Proofs saved by an older `--json` have no axiom record,
+and the paper then says so.
+
+### For AI agents: `paper.agent.json`
+
+Next to each paper (one more LLM call; `--no-agent` to skip), for a program that wants to check or
+reuse the result (`agentfile.py`):
+
+- the main theorem as Lean states it, axioms, gaps, Lean version, exact package revisions;
+- every numbered result: LaTeX statement and proof, the results it uses, its Lean declarations;
+- every step of the proofs, marked `lean` (Lean states and proves it, with the line), `writer` (the
+  paper's own reasoning, which Lean never saw: check these first) or `cited`;
+- the declarations the proof depends on, and the Lean source itself.
+
+The script verifies that each quoted passage and Lean line exists. That the two say the same is an
+LLM's judgment. On the 15 test papers: 368 steps, 219 `lean`, 129 `writer`, 20 `cited`.
+
+Does it help? `bench/agentcheck.py` (2026-12-22, 12 papers, Haiku as the reader, no tools):
+
+| The reader gets | planted error found | sound paper accepted | exam: statement | proof | relation to Lean |
+|---|---|---|---|---|---|
+| paper | 10/12 | 6/6 | 24/24 | 23/24 | 18/24 |
+| Lean source | | | 23/24 | 24/24 | 24/24 |
+| paper + Lean source | 12/12 | 6/6 | 22/24 | 24/24 | 24/24 |
+| paper + agent file | 12/12 | 6/6 | 24/24 | 24/24 | 24/24 |
+
+So a reader without the Lean text misses errors, and one with it does not. **The agent file is not
+shown to beat the plain Lean source**: the test is too easy (short proofs, near-perfect scores), and
+the file is about 3.5 times as long as the source. The exam was written by one LLM and
+answered independently by a second call of the same model, which agreed on all 72 questions.
 
 ## How the step-by-step page works
 

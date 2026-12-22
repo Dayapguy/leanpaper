@@ -1,0 +1,30 @@
+"""Does paper.py notice every way a formal proof can be incomplete?   python bench/trustcheck.py
+
+Needs Lean but not Mathlib. The project bench/trust has one theorem per case.
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import agentfile  # noqa: E402
+import leanpaper as lp  # noqa: E402
+import paper  # noqa: E402
+
+WANT = {"clean": ("proved", []), "viaClassical": ("proved", []), "viaHelper": ("incomplete", ["helper"]),
+        "viaTwo": ("incomplete", ["helper"]), "viaPrivate": ("incomplete", ["hidden"]),
+        "viaImport": ("incomplete", ["Lib.gap"]), "viaDef": ("incomplete", ["small"]),
+        "viaAxiom": ("assumptions", []), "viaCompiled": ("compiled", [])}
+proj = ROOT / "bench" / "trust"
+subprocess.run(["lake", "build"], cwd=proj, check=True, capture_output=True)
+f, bad = proj / "Cases.lean", 0
+data = lp.extract(proj, f, list(WANT), use_cache=False)
+for name, (status, gaps) in WANT.items():
+    d = data[name]
+    t = agentfile.trust(d)
+    text, warning = paper.trust_text([lp.Skeleton(d, f.read_bytes())])
+    ok = t["status"] == status and t["unproved"] == gaps and bool(warning) == (status in ("incomplete", "assumptions"))
+    bad += not ok
+    print(f"{'ok ' if ok else 'BAD'} {name}: {t['status']}, axioms {t['axioms']}, unproved {t['unproved']}\n      {text}")
+sys.exit(bad > 0)
