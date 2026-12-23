@@ -132,7 +132,27 @@ appendix and the agent file; what lies below it is covered by the axioms only. R
 constants to match Lean's weaker ones. The library's class number bound, whose proof the writer could
 not see, got a short proof of its own from Minkowski's bound. Of 116 steps, 66 are stated in Lean, 41
 are the writer's and 9 cited. The AI that maintains this project checked every step by hand and found
-no error; no mathematician has read it, and the agent test was not run on it.
+no error; no mathematician has read it.
+
+### Does it help an agent do Lean work?
+
+Not measurably. In `bench/taskcheck.py` (2026-12-22) Sonnet, without tools, writes Lean proofs that go
+into these two developments, and Lean decides. Five tasks: re-prove a lemma whose proof was removed
+(two of them without a helper lemma), or prove a corollary of the main theorem. Four harder ones:
+re-prove a key lemma after it and every lemma that only serves it were removed (205 to 573 lines of
+Lean). A rejected answer comes back with Lean's messages (2 attempts, 3 for the harder tasks).
+
+| The agent gets | mean material, characters | solved, 5 tasks | solved, 4 harder tasks | at the first attempt |
+|---|---|---|---|---|
+| Lean source | 168,000 | 5/5 | 3/4 | 7/9 |
+| paper + Lean source | 189,000 | 5/5 | 3/4 | 6/9 |
+| paper + agent file | 127,000 | 5/5 | 3/4 | 6/9 |
+
+Nobody solved the 573-line one. So the paper added nothing that shows here; the agent file did the
+job of the source at three quarters of its length. One run per cell, one model: a small difference
+would not be visible. With the bare source the agent gave up on the hardest task because it could not
+see the statements of the outside library, which the agent file has. Every task was checked first: Lean
+accepts the original proof and rejects an empty one.
 
 ## How the step-by-step page works
 
