@@ -44,25 +44,45 @@ DEFAULT_LLM = ('claude -p --model sonnet --strict-mcp-config --tools "" --settin
 
 
 def find_file(project: Path, decl: str) -> Path:
-    short = decl.split(".")[-1]
-    pat = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)*(?:theorem|lemma|def|example)\s+"
-                     + r"(?:[\w.']*\.)?" + re.escape(short) + r"(?![\w'])", re.M)
-    hits = []
-    for p in sorted(project.rglob("*.lean")):
-        rel = p.relative_to(project).parts
-        if rel[0] in (".lake", "lake-packages") or p.name == "lakefile.lean":
-            continue
-        try:
-            if pat.search(p.read_text(encoding="utf-8")):
-                hits.append(p)
-        except (OSError, UnicodeDecodeError):
-            pass
-    if not hits:
-        sys.exit(f"leanpaper: no file in {project} declares {short}; pass --file")
-    if len(hits) > 1:
-        print(f"leanpaper: {short} found in {len(hits)} files, using {hits[0]} (pass --file to choose)",
-              file=sys.stderr)
-    return hits[0]
+    return next(iter(group_files(project, [decl], None)))
+
+
+def group_files(project: Path, decls: list, file: Path | None) -> dict:
+    """Search local sources once, skipping dependency trees before descent."""
+    if file:
+        return {project / file: list(dict.fromkeys(decls))}
+    shorts = dict.fromkeys(d.split(".")[-1] for d in decls)
+    patterns = {
+        name: re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)*(?:theorem|lemma|def|example)\s+"
+                         + r"(?:[\w.']*\.)?" + re.escape(name) + r"(?![\w'])", re.M)
+        for name in shorts
+    }
+    hits = {name: [] for name in shorts}
+    for root, dirs, files in os.walk(project):
+        if Path(root) == project:
+            dirs[:] = [d for d in dirs if d not in (".lake", "lake-packages")]
+        for filename in files:
+            if not Path(filename).match("*.lean") or filename == "lakefile.lean":
+                continue
+            path = Path(root) / filename
+            try:
+                source = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            for name, pattern in patterns.items():
+                if pattern.search(source):
+                    hits[name].append(path)
+    groups = {}
+    for decl in dict.fromkeys(decls):
+        short = decl.split(".")[-1]
+        paths = sorted(hits[short])
+        if not paths:
+            sys.exit(f"leanpaper: no file in {project} declares {short}; pass --file")
+        if len(paths) > 1:
+            print(f"leanpaper: {short} found in {len(paths)} files, using {paths[0]} (pass --file to choose)",
+                  file=sys.stderr)
+        groups.setdefault(paths[0], []).append(decl)
+    return groups
 
 
 def extract(project: Path, file: Path, decls: list, use_cache: bool = True, timeout: int = 3600) -> dict:
@@ -2283,21 +2303,25 @@ def main(argv=None) -> int:
         if not a.project or not a.decls:
             ap.error("give PROJECT and at least one DECL, or --from-json")
         project = a.project.resolve()
-        by_file: dict = {}
-        for d in a.decls:
-            f = (a.file if a.file.is_absolute() else project / a.file) if a.file else find_file(project, d)
-            by_file.setdefault(f, []).append(d)
+        by_file = group_files(project, a.decls, a.file)
         extracted = {}
         for f, ds in by_file.items():
             for d, data in extract(project, f, ds, use_cache=not a.no_cache).items():
                 extracted[d] = (f, data)
+        sources = {}
+        pk = packages(project) if a.json else None
         for d in a.decls:
             f, data = extracted.get(d, (None, {"error": "not extracted"}))
             if "error" in data:
                 print(f"leanpaper: {d}: {data['error']}", file=sys.stderr)
                 continue
-            raw.append({**data, "_source": f.read_bytes().decode("utf-8"), "_packages": packages(project)})
-            sks.append((d, Skeleton(data, f.read_bytes())))
+            if f not in sources:
+                src = f.read_bytes()
+                sources[f] = src, src.decode("utf-8") if a.json else None
+            src, source_text = sources[f]
+            if a.json:
+                raw.append({**data, "_source": source_text, "_packages": pk})
+            sks.append((d, Skeleton(data, src)))
     audit = None
     if a.audit_json:
         audit = load_audit(a.audit_json)
