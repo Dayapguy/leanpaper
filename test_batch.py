@@ -35,7 +35,7 @@ class BatchTests(unittest.TestCase):
 
         with patch.object(lp, "extract", side_effect=extract) as run, patch.object(
                 lp, "Skeleton", side_effect=lambda d, src: d["decl"]):
-            names = ["foo", "NS.other", "bar", "foo"]
+            names = ["foo", "bar", "NS.other", "foo"]
             self.assertEqual(paper.collect_named(self.root, names, None), names)
             self.assertEqual(run.call_args_list, [call(self.root, self.a, ["foo", "bar"]),
                                                   call(self.root, self.b, ["NS.other"])])
@@ -43,3 +43,28 @@ class BatchTests(unittest.TestCase):
             names = ["foo", "NS.foo"]
             self.assertEqual(paper.collect_named(self.root, names, Path("A.lean")), names)
             self.assertEqual(run.call_count, 2)
+
+    def test_batch_limits(self):
+        names = [f"n{i}" for i in range(35)]
+        paths = dict.fromkeys(names, self.a)
+        batches = list(paper.declaration_batches(paths, names))
+        self.assertEqual([len(batch) for _, batch in batches], [16, 16, 3])
+        self.assertEqual([n for _, batch in batches for n in batch], names)
+        long = ["x" * 5000, "y" * 4000]
+        self.assertEqual(len(list(paper.declaration_batches(dict.fromkeys(long, self.a), long))), 2)
+
+    def test_partial_and_failed_batches(self):
+        for result, reason in [({"foo": {}}, "not extracted"),
+                               ({"foo": {}, "bar": {"error": "bad proof"}}, "bad proof")]:
+            with patch.object(lp, "extract", return_value=result) as run, patch.object(lp, "Skeleton"):
+                with self.assertRaisesRegex(SystemExit, "bar: " + reason):
+                    paper.collect_named(self.root, ["foo", "bar", "NS.other"], None)
+                run.assert_called_once_with(self.root, self.a, ["foo", "bar"])
+
+    def test_interleaved_files_stop_in_request_order(self):
+        with patch.object(lp, "extract", side_effect=[{"foo": {}}, SystemExit("failed")]) as run, \
+                patch.object(lp, "Skeleton"):
+            with self.assertRaisesRegex(SystemExit, "failed"):
+                paper.collect_named(self.root, ["foo", "NS.other", "bar"], None)
+            self.assertEqual(run.call_args_list, [call(self.root, self.a, ["foo"]),
+                                                  call(self.root, self.b, ["NS.other"])])

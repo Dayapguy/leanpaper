@@ -527,27 +527,43 @@ def collect(project: Path, decl: str, file: Path, jobs: int = 2) -> list:
     return sks
 
 
+def declaration_batches(paths: dict, decls: list):
+    """Keep adjacent requests together without crossing a file or alias boundary."""
+    batch, shorts, size = [], set(), 0
+    for name in dict.fromkeys(decls):
+        short = name.split(".")[-1]
+        cost = len(name.encode("utf-8")) + 1
+        if batch and (paths[name] != paths[batch[0]] or short in shorts
+                      or len(batch) >= 16 or size + cost > 8192):
+            yield paths[batch[0]], batch
+            batch, shorts, size = [], set(), 0
+        batch.append(name)
+        shorts.add(short)
+        size += cost
+    if batch:
+        yield paths[batch[0]], batch
+
+
 def collect_named(base: Path, decls: list, file: Path | None) -> list:
-    """Batch independent declarations while preserving the requested paper order."""
+    """Stop at the first failed request and retain the original paper order."""
+    groups = lp.group_files(base, decls, file)
+    paths = {name: path for path, names in groups.items() for name in names}
     pk = lp.packages(base)
-    extracted = {}
-    for path, names in lp.group_files(base, decls, file).items():
-        src = path.read_bytes()
-        # A short name and a qualified alias could match the same result.
-        if len({n.split(".")[-1] for n in names}) == len(names):
-            results = lp.extract(base, path, names)
-        else:
-            results = {}
-            for name in names:
-                results.update(lp.extract(base, path, [name]))
-        for name in names:
-            extracted[name] = src, results.get(name, {"error": "not extracted"})
+    sources, extracted = {}, {}
+    batches = declaration_batches(paths, decls)
     sks = []
     for name in decls:
-        src, data = extracted[name]
+        if name not in extracted:
+            path, names = next(batches)
+            if path not in sources:
+                sources[path] = path.read_bytes()
+            results = lp.extract(base, path, names)
+            for requested in names:
+                extracted[requested] = results.get(requested, {"error": "not extracted"})
+        data = extracted[name]
         if "error" in data:
             sys.exit(f"paper: {name}: {data['error']}")
-        sks.append(lp.Skeleton({**data, "_packages": pk}, src))
+        sks.append(lp.Skeleton({**data, "_packages": pk}, sources[paths[name]]))
     return sks
 
 
