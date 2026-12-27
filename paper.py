@@ -515,9 +515,40 @@ def collect(project: Path, decl: str, file: Path, jobs: int = 2) -> list:
     out.append((file, main_data))
     print(f"paper: {decl} uses {len(out) - 1} theorems of the project, in {len({f for f, _ in out})} files", file=sys.stderr)
     pk = lp.packages(project)
+    sources = {}
+    sks = []
     for f, d in out:
-        d["_source"], d["_packages"] = f.read_bytes().decode("utf-8"), pk
-    return [lp.Skeleton(d, f.read_bytes()) for f, d in out]
+        if f not in sources:
+            src = f.read_bytes()
+            sources[f] = src, src.decode("utf-8")
+        src, d["_source"] = sources[f]
+        d["_packages"] = pk
+        sks.append(lp.Skeleton(d, src))
+    return sks
+
+
+def collect_named(base: Path, decls: list, file: Path | None) -> list:
+    """Batch independent declarations while preserving the requested paper order."""
+    pk = lp.packages(base)
+    extracted = {}
+    for path, names in lp.group_files(base, decls, file).items():
+        src = path.read_bytes()
+        # A short name and a qualified alias could match the same result.
+        if len({n.split(".")[-1] for n in names}) == len(names):
+            results = lp.extract(base, path, names)
+        else:
+            results = {}
+            for name in names:
+                results.update(lp.extract(base, path, [name]))
+        for name in names:
+            extracted[name] = src, results.get(name, {"error": "not extracted"})
+    sks = []
+    for name in decls:
+        src, data = extracted[name]
+        if "error" in data:
+            sys.exit(f"paper: {name}: {data['error']}")
+        sks.append(lp.Skeleton({**data, "_packages": pk}, src))
+    return sks
 
 
 def main(argv=None) -> int:
@@ -550,13 +581,8 @@ def main(argv=None) -> int:
         if len(a.decls) == 1:
             f = (a.file if a.file.is_absolute() else base / a.file) if a.file else lp.find_file(base, a.decls[0])
             sks = collect(base, a.decls[0], f, a.jobs)
-        for d in a.decls if len(a.decls) > 1 else []:
-            f = (a.file if a.file.is_absolute() else base / a.file) if a.file else lp.find_file(base, d)
-            data = lp.extract(base, f, [d]).get(d, {"error": "not extracted"})
-            if "error" in data:
-                sys.exit(f"paper: {d}: {data['error']}")
-            data["_packages"] = lp.packages(base)
-            sks.append(lp.Skeleton(data, f.read_bytes()))
+        else:
+            sks = collect_named(base, a.decls, a.file)
     if not sks:
         sys.exit("paper: no declarations")
     if a.save_json:
