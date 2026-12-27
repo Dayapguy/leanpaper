@@ -2141,6 +2141,35 @@ def audit_for(audit: dict, decl: str) -> dict | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def dotted_suffixes(name: str):
+    pos = name.find(".")
+    while pos >= 0:
+        yield name[pos + 1:]
+        pos = name.find(".", pos + 1)
+
+
+def page_audits(audit: dict, decls: list) -> dict:
+    """Resolve each page name once, including misses so they stay exact on reuse."""
+    missing = {d for d in decls if d not in audit}
+    if not missing:
+        return audit
+    if len(missing) == 1:
+        return {d: audit_for(audit, d) for d in set(decls)}
+
+    # Keep only requested suffixes. A repeated suffix is ambiguous even if
+    # both audit keys have the same verdict.
+    hits = {}
+    for key, verdict in audit.items():
+        for suffix in dotted_suffixes(key):
+            if suffix in missing:
+                hits[suffix] = None if suffix in hits else verdict
+    for d in missing:
+        for suffix in dotted_suffixes(d):
+            if suffix in audit:
+                hits[d] = None if d in hits else audit[suffix]
+    return {d: audit[d] if d in audit else hits.get(d) for d in decls}
+
+
 def statement_notes(v: dict | None) -> list:
     """The parts of a leanaudit verdict that the statement's wording should keep."""
     if not v:
@@ -2162,9 +2191,11 @@ def page_labels(decls: list) -> dict:
 
 def render_page(theorems: list, title: str, sub: str, audit: dict | None = None) -> str:
     steps_js: dict = {}
-    labels = page_labels([sk.data["decl"] for sk, _ in theorems])
+    decls = [sk.data["decl"] for sk, _ in theorems]
+    labels = page_labels(decls)
+    matches = page_audits(audit, decls) if audit else {}
     body = "".join(render_theorem(sk, stmt, i, steps_js, labels[sk.data["decl"]],
-                                  audit_for(audit, sk.data["decl"]) if audit else None)
+                                  matches.get(sk.data["decl"]))
                    for i, (sk, stmt) in enumerate(theorems))
     return (PAGE.replace("__TITLE__", html.escape(title)).replace("__SUB__", html.escape(sub))
             .replace("__STEPS__", json.dumps(steps_js, ensure_ascii=False).replace("</", "<\\/"))
@@ -2272,8 +2303,10 @@ def main(argv=None) -> int:
         audit = load_audit(a.audit_json)
     elif a.audit:
         audit = run_audit(project, a.decls, a.llm_cmd if not a.no_llm else None)
+    if audit:
+        audit = page_audits(audit, [sk.data["decl"] for _, sk in sks])
     for _, sk in sks:
-        sk.audit_notes = statement_notes(audit_for(audit, sk.data["decl"])) if audit else []
+        sk.audit_notes = statement_notes(audit.get(sk.data["decl"])) if audit else []
     if a.no_llm:
         stmts = [None] * len(sks)
     else:
